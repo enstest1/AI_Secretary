@@ -1,0 +1,536 @@
+# Logging Guidelines
+
+This document outlines the logging standards and practices for the Secretary AI project. We use Winston for structured logging with daily file rotation and comprehensive business event tracking.
+
+## Table of Contents
+
+1. [Logger Setup](#logger-setup)
+2. [Log Levels](#log-levels)
+3. [Structured Logging](#structured-logging)
+4. [Business Event Tracking](#business-event-tracking)
+5. [Error Logging](#error-logging)
+6. [Performance Logging](#performance-logging)
+7. [Security Logging](#security-logging)
+8. [Development vs Production](#development-vs-production)
+9. [Log Format Standards](#log-format-standards)
+10. [Common Patterns](#common-patterns)
+
+## Logger Setup
+
+### Accessing the Logger
+
+Use the dependency injection pattern to access the logger instance:
+
+```typescript
+import { container } from 'tsyringe';
+import { Logger } from 'winston';
+
+export class MyService {
+  private logger: Logger;
+
+  constructor() {
+    this.logger = container.resolve<Logger>('Logger');
+  }
+
+  async doSomething() {
+    this.logger.info('Operation started', { operation: 'doSomething' });
+  }
+}
+```
+
+### Logger Configuration
+
+The logger is configured in `backend/utils/logger.ts` with:
+- Daily file rotation
+- Console output in development
+- Structured JSON format
+- Different log levels for different environments
+
+## Log Levels
+
+Use these log levels consistently across the application:
+
+### ERROR
+- System errors, exceptions, and failures
+- External API errors that affect functionality
+- Database connection failures
+- Critical business logic failures
+
+```typescript
+this.logger.error('Failed to process WhatsApp message', {
+  error: error.message,
+  stack: error.stack,
+  messageId: message.id,
+  phoneNumber: message.from
+});
+```
+
+### WARN
+- Recoverable errors
+- Deprecated feature usage
+- Rate limiting events
+- Configuration issues
+
+```typescript
+this.logger.warn('Rate limit approaching', {
+  service: 'whatsapp',
+  currentRate: 45,
+  limit: 50,
+  phoneNumber: user.phoneNumber
+});
+```
+
+### INFO
+- Business events and workflows
+- User actions and state changes
+- External API calls (success)
+- System startup/shutdown events
+
+```typescript
+this.logger.info('User linked account successfully', {
+  userId: user.id,
+  phoneNumber: user.phoneNumber,
+  linkCode: code.code
+});
+```
+
+### DEBUG
+- Detailed execution flow
+- Variable values during debugging
+- Internal state changes
+- Development troubleshooting
+
+```typescript
+this.logger.debug('Processing message content', {
+  messageType: message.type,
+  contentLength: message.text?.body?.length,
+  hasMedia: !!message.image || !!message.document
+});
+```
+
+## Structured Logging
+
+Always use structured logging with meaningful context:
+
+### Good Examples
+
+```typescript
+// Business event with context
+this.logger.info('Note created successfully', {
+  noteId: note.id,
+  userId: note.user_id,
+  category: note.category,
+  priority: note.priority,
+  source: 'whatsapp_message'
+});
+
+// Error with full context
+this.logger.error('Calendar event creation failed', {
+  error: error.message,
+  userId: user.id,
+  eventTitle: eventData.title,
+  startTime: eventData.start,
+  calendarId: user.google_calendar_id,
+  retryAttempt: attempt
+});
+
+// Performance tracking
+this.logger.info('Database query completed', {
+  query: 'get_user_notes',
+  duration: Date.now() - startTime,
+  userId: user.id,
+  resultCount: notes.length
+});
+```
+
+### Bad Examples
+
+```typescript
+// ❌ Unstructured string logging
+this.logger.info(`User ${user.id} created note with title ${note.title}`);
+
+// ❌ Missing context
+this.logger.error('Something went wrong');
+
+// ❌ Sensitive data exposure
+this.logger.info('User authenticated', { 
+  password: user.password // Never log passwords!
+});
+```
+
+## Business Event Tracking
+
+Track all significant business events with consistent structure:
+
+### User Events
+
+```typescript
+// Account linking
+this.logger.info('account.linked', {
+  userId: user.id,
+  phoneNumber: user.phoneNumber,
+  linkCode: code.code,
+  linkedAt: new Date().toISOString()
+});
+
+// Account unlinking
+this.logger.info('account.unlinked', {
+  userId: user.id,
+  phoneNumber: user.phoneNumber,
+  reason: 'user_request'
+});
+```
+
+### Message Processing
+
+```typescript
+// Message received
+this.logger.info('message.received', {
+  messageId: message.id,
+  from: message.from,
+  type: message.type,
+  timestamp: message.timestamp,
+  hasMedia: hasMediaAttachment(message)
+});
+
+// Message processed
+this.logger.info('message.processed', {
+  messageId: message.id,
+  processingTime: Date.now() - startTime,
+  actionsTriggered: actions.length,
+  notesCreated: notes.length
+});
+```
+
+### External API Events
+
+```typescript
+// Google Calendar API
+this.logger.info('google.calendar.event_created', {
+  userId: user.id,
+  eventId: event.id,
+  eventTitle: event.summary,
+  startTime: event.start.dateTime,
+  calendarId: calendarId
+});
+
+// Microsoft OneDrive API
+this.logger.info('microsoft.onedrive.file_uploaded', {
+  userId: user.id,
+  fileName: file.name,
+  fileSize: file.size,
+  fileId: uploadedFile.id,
+  uploadDuration: Date.now() - startTime
+});
+```
+
+### AI and Memory Events
+
+```typescript
+// AI agent invocation
+this.logger.info('ai.agent.invoked', {
+  userId: user.id,
+  tool: 'smart_note_manager',
+  inputTokens: response.usage.input_tokens,
+  outputTokens: response.usage.output_tokens,
+  model: 'anthropic/claude-3.5-sonnet'
+});
+
+// Memory operation
+this.logger.info('memory.added', {
+  userId: user.id,
+  memoryId: memory.id,
+  messageCount: messages.length,
+  category: 'conversation'
+});
+```
+
+## Error Logging
+
+### Standard Error Format
+
+```typescript
+this.logger.error('Operation failed', {
+  error: error.message,
+  stack: error.stack,
+  operation: 'specific_operation_name',
+  userId: context.userId,
+  requestId: context.requestId,
+  // Additional relevant context
+});
+```
+
+### HTTP Errors
+
+```typescript
+this.logger.error('HTTP request failed', {
+  error: error.message,
+  url: request.url,
+  method: request.method,
+  statusCode: error.response?.status,
+  responseBody: error.response?.data,
+  headers: sanitizeHeaders(request.headers),
+  retryAttempt: attempt,
+  userId: user.id
+});
+```
+
+### Database Errors
+
+```typescript
+this.logger.error('Database operation failed', {
+  error: error.message,
+  query: query.sql,
+  parameters: sanitizeParameters(query.parameters),
+  table: 'users',
+  operation: 'update',
+  userId: user.id
+});
+```
+
+## Performance Logging
+
+Track performance for optimization:
+
+```typescript
+const startTime = Date.now();
+
+try {
+  const result = await someOperation();
+  
+  this.logger.info('Performance measurement', {
+    operation: 'some_operation',
+    duration: Date.now() - startTime,
+    success: true,
+    resultSize: result.length,
+    userId: user.id
+  });
+  
+  return result;
+} catch (error) {
+  this.logger.error('Operation failed', {
+    operation: 'some_operation',
+    duration: Date.now() - startTime,
+    error: error.message,
+    userId: user.id
+  });
+  throw error;
+}
+```
+
+## Security Logging
+
+### Authentication Events
+
+```typescript
+// Successful authentication
+this.logger.info('auth.success', {
+  userId: user.id,
+  method: 'link_code',
+  ipAddress: request.ip,
+  userAgent: request.get('User-Agent')
+});
+
+// Failed authentication
+this.logger.warn('auth.failed', {
+  phoneNumber: phoneNumber,
+  reason: 'invalid_code',
+  ipAddress: request.ip,
+  attempts: attemptCount
+});
+```
+
+### Suspicious Activity
+
+```typescript
+this.logger.warn('security.suspicious_activity', {
+  event: 'multiple_failed_attempts',
+  phoneNumber: phoneNumber,
+  attemptCount: attempts,
+  timeWindow: '5_minutes',
+  ipAddress: request.ip
+});
+```
+
+### Data Sanitization
+
+Never log sensitive information:
+
+```typescript
+// ❌ Bad - exposes sensitive data
+this.logger.info('User data', { user });
+
+// ✅ Good - sanitized logging
+this.logger.info('User operation', {
+  userId: user.id,
+  email: user.email ? '[REDACTED]' : null,
+  phoneNumber: user.phoneNumber ? '[REDACTED]' : null,
+  operation: 'profile_update'
+});
+
+function sanitizeHeaders(headers: Record<string, string>) {
+  const sanitized = { ...headers };
+  delete sanitized.authorization;
+  delete sanitized.cookie;
+  return sanitized;
+}
+```
+
+## Development vs Production
+
+### Development Logging
+
+```typescript
+if (process.env.NODE_ENV === 'development') {
+  this.logger.debug('Detailed debug info', {
+    variableState: complexObject,
+    internalIds: ids,
+    rawApiResponse: response
+  });
+}
+```
+
+### Production Considerations
+
+- Avoid logging sensitive data
+- Use appropriate log levels
+- Consider log volume and storage costs
+- Include correlation IDs for tracing
+
+## Log Format Standards
+
+### Consistent Field Names
+
+Use these standard field names across all logs:
+
+```typescript
+interface LogContext {
+  // Identifiers
+  userId?: string;
+  messageId?: string;
+  requestId?: string;
+  sessionId?: string;
+  
+  // Operations
+  operation: string;
+  duration?: number;
+  
+  // External services
+  service?: 'whatsapp' | 'google' | 'microsoft' | 'mem0' | 'openrouter';
+  
+  // Errors
+  error?: string;
+  stack?: string;
+  statusCode?: number;
+  
+  // Business context
+  category?: string;
+  priority?: 'low' | 'medium' | 'high';
+  source?: string;
+}
+```
+
+### Timestamp Handling
+
+Winston automatically adds timestamps. Use ISO format for business timestamps:
+
+```typescript
+this.logger.info('Event occurred', {
+  eventTime: new Date().toISOString(),
+  scheduledTime: scheduledDate.toISOString()
+});
+```
+
+## Common Patterns
+
+### Service Method Pattern
+
+```typescript
+export class NotesService {
+  private logger: Logger;
+
+  constructor() {
+    this.logger = container.resolve<Logger>('Logger');
+  }
+
+  async createNote(noteData: CreateNoteData, userId: string): Promise<Note> {
+    const startTime = Date.now();
+    
+    this.logger.info('notes.create.started', {
+      userId,
+      category: noteData.category,
+      priority: noteData.priority
+    });
+
+    try {
+      const note = await this.repository.create(noteData);
+      
+      this.logger.info('notes.create.completed', {
+        noteId: note.id,
+        userId,
+        category: note.category,
+        duration: Date.now() - startTime
+      });
+      
+      return note;
+    } catch (error) {
+      this.logger.error('notes.create.failed', {
+        error: error.message,
+        stack: error.stack,
+        userId,
+        duration: Date.now() - startTime
+      });
+      throw error;
+    }
+  }
+}
+```
+
+### Request Logging Middleware
+
+```typescript
+app.use((req, res, next) => {
+  const startTime = Date.now();
+  const requestId = generateRequestId();
+  
+  req.requestId = requestId;
+  
+  logger.info('http.request.started', {
+    requestId,
+    method: req.method,
+    url: req.url,
+    userAgent: req.get('User-Agent'),
+    ip: req.ip
+  });
+  
+  res.on('finish', () => {
+    logger.info('http.request.completed', {
+      requestId,
+      method: req.method,
+      url: req.url,
+      statusCode: res.statusCode,
+      duration: Date.now() - startTime
+    });
+  });
+  
+  next();
+});
+```
+
+### Correlation ID Pattern
+
+```typescript
+// Add correlation ID to all logs within a request
+app.use((req, res, next) => {
+  req.correlationId = generateCorrelationId();
+  next();
+});
+
+// Use in services
+this.logger.info('Operation started', {
+  correlationId: req.correlationId,
+  operation: 'process_message'
+});
+```
+
+Remember to always include relevant context in your logs to make debugging and monitoring effective while protecting sensitive information.

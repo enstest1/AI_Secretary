@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secretary AI</title>
+    <style>
+        body {
+            width: 350px;
+            min-height: 400px;
+            margin: 0;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        
+        .logo {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        
+        .subtitle {
+            font-size: 12px;
+            opacity: 0.8;
+        }
+        
+        .card {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 16px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .link-code-section {
+            text-align: center;
+        }
+        
+        .link-code {
+            font-size: 32px;
+            font-weight: bold;
+            letter-spacing: 4px;
+            margin: 16px 0;
+            padding: 16px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            border: 2px dashed rgba(255, 255, 255, 0.3);
+        }
+        
+        .timer {
+            font-size: 14px;
+            opacity: 0.8;
+            margin-bottom: 16px;
+        }
+        
+        .button {
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            padding: 10px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+            width: 100%;
+            margin-bottom: 8px;
+        }
+        
+        .button:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+        
+        .button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .button.primary {
+            background: rgba(255, 255, 255, 0.9);
+            color: #667eea;
+            font-weight: 600;
+        }
+        
+        .button.primary:hover {
+            background: white;
+        }
+        
+        .status {
+            font-size: 12px;
+            text-align: center;
+            margin-top: 8px;
+        }
+        
+        .connections {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+        }
+        
+        .connection {
+            flex: 1;
+            text-align: center;
+            padding: 8px;
+            border-radius: 6px;
+            font-size: 12px;
+        }
+        
+        .connection.connected {
+            background: rgba(76, 175, 80, 0.3);
+        }
+        
+        .connection.disconnected {
+            background: rgba(244, 67, 54, 0.3);
+        }
+        
+        .user-info {
+            font-size: 12px;
+            opacity: 0.9;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .error {
+            background: rgba(244, 67, 54, 0.3);
+            color: white;
+            padding: 12px;
+            border-radius: 6px;
+            font-size: 14px;
+            margin-bottom: 16px;
+        }
+        
+        .success {
+            background: rgba(76, 175, 80, 0.3);
+            color: white;
+            padding: 12px;
+            border-radius: 6px;
+            font-size: 14px;
+            margin-bottom: 16px;
+        }
+        
+        .hidden {
+            display: none;
+        }
+    </style>
+    <link rel="stylesheet" href="lib/intlTelInput.css">
+</head>
+<body>
+    <div class="header">
+        <div class="logo">🤖 Secretary AI</div>
+        <div class="subtitle">WhatsApp Personal Assistant</div>
+    </div>
+
+    <!-- Loading State -->
+    <div id="loading" class="loading">
+        <div>Loading...</div>
+    </div>
+
+    <!-- Error State -->
+    <div id="error" class="error hidden">
+        <div id="error-message"></div>
+    </div>
+
+    <!-- Success State -->
+    <div id="success" class="success hidden">
+        <div id="success-message"></div>
+    </div>
+
+    <!-- Link Code Generation -->
+    <div id="link-code-section" class="card hidden">
+        <div class="link-code-section">
+            <h3>Link Your WhatsApp</h3>
+            <p style="font-size: 14px; opacity: 0.9; margin-bottom: 16px;">
+                Send this code to the WhatsApp bot to link your account:
+            </p>
+            <div class="link-code" id="link-code">------</div>
+            <div class="timer" id="timer">Expires in: --:--</div>
+            <button class="button" id="refresh-code">Generate New Code</button>
+            <div class="status">
+                <p style="font-size: 12px; margin: 8px 0;">
+                    1. Click "Generate New Code" above<br>
+                    2. Copy the 6-digit code<br>
+                    3. Send it to Secretary AI on WhatsApp
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- User Dashboard -->
+    <div id="user-dashboard" class="hidden">
+        <div class="card">
+            <h3>Account Status</h3>
+            <div class="user-info">
+                <div>WhatsApp: <span id="user-wa-id">--</span></div>
+                <div>Linked: <span id="user-linked-date">--</span></div>
+                <div>Timezone: <span id="user-timezone">--</span></div>
+            </div>
+            
+            <div class="connections">
+                <div class="connection" id="google-status">
+                    <div>📅 Google</div>
+                </div>
+                <div class="connection" id="microsoft-status">
+                    <div>📁 OneDrive</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Quick Actions</h3>
+            <button class="button" id="connect-google">Connect Google Calendar</button>
+            <button class="button" id="connect-microsoft">Connect OneDrive</button>
+            <button class="button" id="send-summary">Send Daily Summary</button>
+            <button class="button" id="disconnect-account" style="background: rgba(244, 67, 54, 0.3);">
+                Disconnect Account
+            </button>
+        </div>
+
+        <div class="card">
+            <h3>Settings</h3>
+            <label for="timezone-select" style="font-size: 12px; display: block; margin-bottom: 8px;">
+                Timezone:
+            </label>
+            <select id="timezone-select" class="button" style="background: rgba(255, 255, 255, 0.2);">
+                <option value="America/Vancouver">Pacific Time</option>
+                <option value="America/Toronto">Eastern Time</option>
+                <option value="America/Chicago">Central Time</option>
+                <option value="America/Denver">Mountain Time</option>
+                <option value="Europe/London">London</option>
+                <option value="Europe/Paris">Paris</option>
+                <option value="Asia/Tokyo">Tokyo</option>
+                <option value="Australia/Sydney">Sydney</option>
+            </select>
+            <button class="button primary" id="save-settings">Save Settings</button>
+        </div>
+    </div>
+
+    <script src="lib/intlTelInput.min.js"></script>
+    <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,258 @@
+# Project Structure Guidelines
+
+This document describes the standard directory structure and intended purpose of each module within the Secretary AI project.
+
+## 📁 Root Directory Structure
+
+```
+AISecetary/
+├── backend/                    # Node.js TypeScript backend application
+├── extension/                  # Chrome extension for user account linking
+├── infra/                     # Infrastructure configuration and deployment
+├── shared/                    # Shared types and utilities
+├── .github/                   # GitHub workflows and templates
+├── .vscode/                   # VS Code settings and configurations
+├── logs/                      # Application logs (auto-generated)
+├── coverage/                  # Test coverage reports (auto-generated)
+├── dist/                      # Compiled TypeScript output (auto-generated)
+├── node_modules/              # Dependencies (auto-generated)
+├── docker-compose.yml         # Local development environment
+├── package.json               # Main project dependencies and scripts
+├── tsconfig.json              # TypeScript configuration
+├── vitest.config.ts           # Test configuration
+├── .env.example               # Environment variables template
+├── .eslintrc.json             # ESLint configuration
+├── .prettierrc                # Prettier configuration
+└── README.md                  # Project documentation
+```
+
+## 🏗️ Backend Directory (`/backend/`)
+
+The core Node.js TypeScript application handling all business logic.
+
+```
+backend/
+├── controllers/               # Express route handlers
+│   ├── webhook.ts            # WhatsApp webhook handling
+│   ├── oauth.ts              # OAuth authentication flows
+│   └── extension.ts          # Chrome extension API endpoints
+├── services/                 # Business logic and external integrations
+│   ├── whatsapp.ts           # WhatsApp Business API integration
+│   ├── google.ts             # Google Calendar API integration
+│   ├── microsoft.ts          # Microsoft Graph/OneDrive integration
+│   ├── memory.ts             # mem0 memory backend integration
+│   ├── notes.ts              # Note management and categorization
+│   ├── agent.ts              # FeatherAgent AI orchestration
+│   ├── linking.ts            # User account linking logic
+│   └── scheduler.ts          # Daily summaries and cron jobs
+├── middleware/               # Express middleware functions
+│   ├── auth.ts               # Authentication middleware
+│   ├── validation.ts         # Request validation middleware
+│   └── logging.ts            # Request logging middleware
+├── types/                    # TypeScript type definitions
+│   ├── database.ts           # Kysely database types
+│   ├── api.ts                # API request/response types
+│   └── external.ts           # External service types
+├── utils/                    # Utility functions and helpers
+│   ├── database.ts           # Database connection and setup
+│   ├── config.ts             # Environment configuration loading
+│   ├── logger.ts             # Winston logging configuration
+│   ├── retry.ts              # Retry policies for external APIs
+│   └── validation.ts         # Zod schema definitions
+├── tests/                    # Unit and integration tests
+│   ├── setup.ts              # Test environment setup
+│   ├── services/             # Service layer tests
+│   ├── controllers/          # Controller tests
+│   └── utils/                # Utility tests
+└── index.ts                  # Application entry point
+```
+
+### 📋 Backend Module Purposes
+
+#### **Controllers** (`/backend/controllers/`)
+- **Purpose**: Handle HTTP requests and responses
+- **Responsibilities**: Request validation, calling services, response formatting
+- **Patterns**: Thin controllers, delegate to services
+- **Example**: `webhook.ts` handles WhatsApp webhook verification and message processing
+
+#### **Services** (`/backend/services/`)
+- **Purpose**: Core business logic and external API integrations
+- **Responsibilities**: Data processing, API calls, business rules
+- **Patterns**: Dependency injection with tsyringe, singleton services
+- **Example**: `notes.ts` handles note categorization, priority detection, and memory storage
+
+#### **Types** (`/backend/types/`)
+- **Purpose**: TypeScript type definitions for type safety
+- **Responsibilities**: Database schemas, API contracts, domain models
+- **Patterns**: Interface-driven design, strict typing
+- **Example**: `database.ts` contains Kysely table definitions
+
+#### **Utils** (`/backend/utils/`)
+- **Purpose**: Reusable utility functions and configurations
+- **Responsibilities**: Common operations, configuration management
+- **Patterns**: Pure functions, configuration objects
+- **Example**: `retry.ts` provides retry logic for external API calls
+
+## 🔗 Extension Directory (`/extension/`)
+
+Chrome extension for secure account linking and user management.
+
+```
+extension/
+├── manifest.json             # Chrome extension manifest (v3)
+├── popup.html                # Extension popup interface
+├── popup.js                  # Popup logic and API communication
+├── background.js             # Service worker for background tasks
+├── icons/                    # Extension icons (16, 32, 48, 128px)
+│   ├── icon-16.png
+│   ├── icon-32.png
+│   ├── icon-48.png
+│   └── icon-128.png
+└── styles/                   # CSS styles for popup
+    └── popup.css
+```
+
+### 🎯 Extension Module Purposes
+
+#### **Popup Interface** (`popup.html`, `popup.js`)
+- **Purpose**: User interface for account management
+- **Features**: Link code generation, OAuth connections, settings
+- **Responsibilities**: User interaction, API communication, state management
+
+#### **Service Worker** (`background.js`)
+- **Purpose**: Background tasks and event handling
+- **Features**: OAuth callback handling, periodic cleanup, notifications
+- **Responsibilities**: Event listeners, tab management, storage cleanup
+
+## 🏭 Infrastructure Directory (`/infra/`)
+
+Infrastructure configuration and deployment resources.
+
+```
+infra/
+├── sql/                      # Database schema and migrations
+│   ├── init.sql              # Initial database schema
+│   ├── migrations/           # Database migration scripts
+│   └── seeds/                # Test data and seed scripts
+├── docker/                   # Docker configurations
+│   ├── Dockerfile.backend    # Backend container definition
+│   └── Dockerfile.extension  # Extension build container
+├── k8s/                      # Kubernetes manifests
+│   ├── deployment.yaml       # Application deployment
+│   ├── service.yaml          # Service definitions
+│   └── configmap.yaml        # Configuration management
+└── scripts/                  # Deployment and utility scripts
+    ├── deploy.sh             # Deployment automation
+    └── backup.sh             # Database backup scripts
+```
+
+### 🛠️ Infrastructure Module Purposes
+
+#### **SQL** (`/infra/sql/`)
+- **Purpose**: Database schema management
+- **Responsibilities**: Table definitions, indexes, constraints, migrations
+- **Features**: PostgreSQL-specific optimizations, full-text search setup
+
+#### **Docker** (`/infra/docker/`)
+- **Purpose**: Containerization configurations
+- **Responsibilities**: Multi-stage builds, optimization, security
+- **Features**: Production-ready containers, dependency management
+
+## 🤝 Shared Directory (`/shared/`)
+
+Common types and utilities used across multiple modules.
+
+```
+shared/
+├── types.ts                  # Shared TypeScript interfaces
+├── constants.ts              # Application constants
+├── utils.ts                  # Cross-module utilities
+└── schemas.ts                # Validation schemas
+```
+
+### 📊 Shared Module Purposes
+
+#### **Types** (`types.ts`)
+- **Purpose**: Common interfaces used by backend and extension
+- **Examples**: `WhatsAppInbound`, `MemoryAdd`, `CalendarEvent`
+- **Benefits**: Type consistency, reduced duplication
+
+## 🧪 Testing Structure
+
+Tests follow a parallel structure to the source code:
+
+```
+backend/tests/
+├── setup.ts                 # Global test configuration
+├── services/                # Service layer tests
+│   ├── linking.test.ts       # Account linking tests
+│   ├── notes.test.ts         # Note management tests
+│   └── agent.test.ts         # AI agent tests
+├── controllers/              # Controller tests
+│   ├── webhook.test.ts       # Webhook handling tests
+│   └── oauth.test.ts         # OAuth flow tests
+└── utils/                    # Utility tests
+    ├── retry.test.ts         # Retry logic tests
+    └── validation.test.ts    # Validation tests
+```
+
+## 📝 File Naming Conventions
+
+### **Backend Files**
+- **Services**: Singular nouns (`notes.ts`, `agent.ts`)
+- **Controllers**: Plural nouns or descriptive (`webhook.ts`, `oauth.ts`)
+- **Types**: Descriptive of content (`database.ts`, `api.ts`)
+- **Tests**: Match source file + `.test.ts` (`notes.test.ts`)
+
+### **Extension Files**
+- **Web Standards**: Standard web filenames (`popup.html`, `background.js`)
+- **Assets**: Descriptive with dimensions (`icon-16.png`)
+
+### **Infrastructure Files**
+- **Descriptive**: Clear purpose indication (`init.sql`, `deployment.yaml`)
+- **Categorized**: Grouped by function in subdirectories
+
+## 🔄 Data Flow Architecture
+
+```
+┌─────────────┐    ┌──────────────┐    ┌─────────────┐
+│   WhatsApp  │───▶│ Controllers  │───▶│  Services   │
+│   Webhook   │    │              │    │             │
+└─────────────┘    └──────────────┘    └─────────────┘
+                          │                    │
+                          ▼                    ▼
+┌─────────────┐    ┌──────────────┐    ┌─────────────┐
+│  Extension  │───▶│   Validation │    │  External   │
+│    API      │    │ & Middleware │    │    APIs     │
+└─────────────┘    └──────────────┘    └─────────────┘
+                          │                    │
+                          ▼                    ▼
+                   ┌──────────────┐    ┌─────────────┐
+                   │   Database   │    │   Memory    │
+                   │  (PostgreSQL)│    │   (mem0)    │
+                   └──────────────┘    └─────────────┘
+```
+
+## 🎯 Development Guidelines
+
+### **Module Independence**
+- Services should be loosely coupled
+- Use dependency injection for testability
+- Clear interface contracts between modules
+
+### **Error Handling**
+- Controllers handle HTTP errors
+- Services handle business logic errors
+- Utils handle technical errors
+
+### **Logging**
+- Business events in services
+- HTTP requests in controllers
+- Technical issues in utils
+
+### **Configuration**
+- Environment-based configuration
+- Centralized in `utils/config.ts`
+- Type-safe with Zod validation
+
+This structure ensures maintainability, scalability, and clear separation of concerns throughout the Secretary AI application.

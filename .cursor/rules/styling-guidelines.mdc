@@ -1,0 +1,616 @@
+# Styling Guidelines
+
+This document defines the preferred code style for the Secretary AI TypeScript/JavaScript project.
+
+## 🎯 Core Principles
+
+1. **Consistency**: Uniform code style across all files
+2. **Readability**: Code should be self-documenting
+3. **Maintainability**: Easy to modify and extend
+4. **Type Safety**: Leverage TypeScript for robust code
+5. **Performance**: Write efficient, scalable code
+
+## 📝 TypeScript Style Guide
+
+### **General Formatting**
+
+```typescript
+// ✅ Good: Consistent spacing and structure
+export class NotesService {
+  constructor(private memoryService: MemoryService) {}
+
+  async addNote(
+    userId: string,
+    text: string,
+    category?: string,
+    priority: 'LOW' | 'MED' | 'HIGH' = 'MED'
+  ): Promise<Note> {
+    // Implementation
+  }
+}
+
+// ❌ Bad: Inconsistent spacing
+export class NotesService{
+constructor(private memoryService:MemoryService){}
+async addNote(userId:string,text:string,category?:string,priority:'LOW'|'MED'|'HIGH'='MED'):Promise<Note>{
+}
+}
+```
+
+### **Naming Conventions**
+
+#### **Variables and Functions**
+```typescript
+// ✅ Good: camelCase for variables and functions
+const linkCodeExpiry = new Date();
+const userWhatsAppId = '1234567890';
+
+async function generateLinkCode(): Promise<string> { }
+async function processInboundMessage(message: WhatsAppInbound): Promise<void> { }
+
+// ❌ Bad: Inconsistent naming
+const link_code_expiry = new Date();
+const UserWhatsappId = '1234567890';
+async function Generate_Link_Code(): Promise<string> { }
+```
+
+#### **Classes and Interfaces**
+```typescript
+// ✅ Good: PascalCase for classes and interfaces
+export class WhatsAppService { }
+export interface MemoryAdd { }
+export type CalendarEvent = { };
+
+// ❌ Bad: Wrong casing
+export class whatsAppService { }
+export interface memoryAdd { }
+export type calendarEvent = { };
+```
+
+#### **Constants and Enums**
+```typescript
+// ✅ Good: UPPER_SNAKE_CASE for constants
+const API_BASE_URL = 'https://api.secretary.ai';
+const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
+const DEFAULT_TIMEZONE = 'America/Vancouver';
+
+enum TaskPriority {
+  LOW = 'LOW',
+  MEDIUM = 'MED',
+  HIGH = 'HIGH',
+}
+
+// ❌ Bad: Wrong casing for constants
+const apiBaseUrl = 'https://api.secretary.ai';
+const maxFileSize = 25 * 1024 * 1024;
+```
+
+#### **File and Directory Names**
+```typescript
+// ✅ Good: kebab-case for files, camelCase for directories
+backend/services/whatsapp.ts
+backend/controllers/oauth.ts
+backend/utils/retry.ts
+extension/popup.js
+
+// ❌ Bad: Inconsistent naming
+backend/Services/WhatsApp.ts
+backend/Controllers/OAuth.ts
+backend/Utils/Retry.ts
+```
+
+### **Type Definitions**
+
+#### **Interface Design**
+```typescript
+// ✅ Good: Clear, descriptive interfaces
+export interface WhatsAppInbound {
+  waId: string;            // Clear field name with comment
+  messageId: string;
+  text?: string;           // Optional fields marked clearly
+  mediaUrl?: string;
+  timestamp: number;       // Unix timestamp in seconds
+}
+
+export interface CalendarEvent {
+  summary: string;
+  description?: string;
+  start: {
+    dateTime: string;      // ISO 8601 format
+    timeZone?: string;
+  };
+  end: {
+    dateTime: string;
+    timeZone?: string;
+  };
+  location?: string;
+}
+
+// ❌ Bad: Unclear or inconsistent interfaces
+export interface WAMsg {
+  id: string;
+  txt: string;
+  url: string;
+  time: any; // Avoid 'any' type
+}
+```
+
+#### **Union Types and Literals**
+```typescript
+// ✅ Good: Clear union types with descriptive names
+type TaskStatus = 'active' | 'completed' | 'archived';
+type TaskPriority = 'LOW' | 'MED' | 'HIGH';
+type OAuthProvider = 'google' | 'microsoft';
+
+// Type guards for runtime checking
+function isValidTaskStatus(status: string): status is TaskStatus {
+  return ['active', 'completed', 'archived'].includes(status);
+}
+
+// ❌ Bad: Unclear types
+type Status = 'a' | 'c' | 'd';
+type Priority = string; // Too generic
+```
+
+### **Function and Method Design**
+
+#### **Function Signatures**
+```typescript
+// ✅ Good: Clear parameter names and return types
+async function addNote(
+  userId: string,
+  text: string,
+  category?: string,
+  priority: TaskPriority = 'MED',
+  dueDate?: Date
+): Promise<Note> {
+  // Implementation with proper error handling
+  try {
+    const note = await this.createNote({
+      userId,
+      text,
+      category,
+      priority,
+      dueDate,
+    });
+    
+    await this.memoryService.addNoteMemory(userId, runId, text, category);
+    
+    return note;
+  } catch (error) {
+    logError('Failed to add note', error as Error, { userId, textLength: text.length });
+    throw error;
+  }
+}
+
+// ❌ Bad: Unclear parameters and missing error handling
+async function add(u: string, t: string, c?: string): Promise<any> {
+  const n = await createNote(u, t, c);
+  return n;
+}
+```
+
+#### **Method Organization**
+```typescript
+export class WhatsAppService {
+  // 1. Constructor
+  constructor(private token: string) { }
+
+  // 2. Public methods (alphabetically ordered)
+  async downloadMedia(mediaUrl: string): Promise<Buffer | null> { }
+  
+  async getMediaUrl(mediaId: string): Promise<string | null> { }
+  
+  async sendText(waId: string, text: string): Promise<void> { }
+
+  // 3. Private methods (alphabetically ordered)
+  private extractMediaUrl(message: any): string | undefined { }
+  
+  private async saveMessageToDatabase(inbound: WhatsAppInbound): Promise<void> { }
+}
+```
+
+### **Error Handling**
+
+#### **Error Types and Handling**
+```typescript
+// ✅ Good: Specific error types and proper handling
+export class RetryableError extends Error {
+  constructor(message: string, public isTransient = true) {
+    super(message);
+    this.name = 'RetryableError';
+  }
+}
+
+export class NonRetryableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NonRetryableError';
+  }
+}
+
+// Proper error handling in functions
+async function processMessage(inbound: WhatsAppInbound): Promise<void> {
+  try {
+    await this.validateMessage(inbound);
+    await this.processValidMessage(inbound);
+  } catch (error) {
+    if (error instanceof RetryableError) {
+      logError('Retryable error occurred', error, { messageId: inbound.messageId });
+      throw error; // Let retry logic handle it
+    } else {
+      logError('Non-retryable error occurred', error as Error, { messageId: inbound.messageId });
+      // Handle or transform error appropriately
+      throw new NonRetryableError(`Failed to process message: ${error.message}`);
+    }
+  }
+}
+
+// ❌ Bad: Generic error handling
+async function process(msg: any): Promise<void> {
+  try {
+    // do something
+  } catch (e) {
+    console.log(e); // Don't use console.log in production
+    throw e; // Don't re-throw without context
+  }
+}
+```
+
+### **Async/Await Patterns**
+
+#### **Promise Handling**
+```typescript
+// ✅ Good: Proper async/await usage
+async function linkUserToWhatsApp(linkCode: string, waId: string): Promise<User> {
+  try {
+    // Validate inputs first
+    if (!linkCode || !waId) {
+      throw new Error('Link code and WhatsApp ID are required');
+    }
+
+    // Sequential operations that depend on each other
+    const tempUser = await this.validateLinkCode(linkCode);
+    const user = await this.createOrUpdateUser(waId, linkCode);
+    await this.cleanupTempUser(tempUser.id);
+    
+    // Parallel operations that are independent
+    const [stats, memoryId] = await Promise.all([
+      this.getUserStats(user.id),
+      this.memoryService.addUserLinkingMemory(user.id, waId, linkCode),
+    ]);
+
+    return user;
+  } catch (error) {
+    logError('Failed to link user', error as Error, { linkCode, waId });
+    throw error;
+  }
+}
+
+// ❌ Bad: Mixed promises and callbacks, unclear flow
+function linkUser(code: string, id: string, callback: Function): void {
+  validateCode(code).then(result => {
+    if (result) {
+      createUser(id, (err, user) => {
+        if (err) callback(err);
+        else callback(null, user);
+      });
+    }
+  });
+}
+```
+
+### **Import and Export Patterns**
+
+#### **Module Imports**
+```typescript
+// ✅ Good: Organized imports with clear grouping
+// Node.js built-ins
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+// Third-party libraries
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import { container } from 'tsyringe';
+
+// Internal modules (relative imports)
+import { WhatsAppService } from '../services/whatsapp.js';
+import { GoogleCalendarService } from '../services/google.js';
+import { logBusiness, logError } from '../utils/logger.js';
+
+// Types (grouped separately)
+import type { Request, Response } from 'express';
+import type { WhatsAppInbound, CalendarEvent } from '../../shared/types.js';
+
+// ❌ Bad: Unorganized imports
+import cors from 'cors';
+import type { Request } from 'express';
+import { WhatsAppService } from '../services/whatsapp.js';
+import helmet from 'helmet';
+import type { Response } from 'express';
+import express from 'express';
+```
+
+#### **Module Exports**
+```typescript
+// ✅ Good: Clear exports with named exports preferred
+export class NotesService {
+  // Implementation
+}
+
+export interface Note {
+  // Definition
+}
+
+export type TaskPriority = 'LOW' | 'MED' | 'HIGH';
+
+// Default export only for main classes/functions
+export default NotesService;
+
+// ❌ Bad: Unclear exports
+export { NotesService as NS, Note as N };
+export default { NotesService, Note }; // Avoid object exports
+```
+
+## 🎨 JavaScript/Browser Code Style
+
+### **Extension Code Patterns**
+```javascript
+// ✅ Good: Clear async/await patterns in extension code
+async function generateLinkCode() {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/link-code`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to generate link code: ${response.status}`);
+    }
+
+    const data = await response.json();
+    
+    // Update UI with clear state management
+    elements.linkCode.textContent = data.linkCode;
+    linkCodeExpiry = new Date(Date.now() + data.expiresIn * 1000);
+    
+    await chrome.storage.local.set({
+      linkCode: data.linkCode,
+      linkCodeExpiry: linkCodeExpiry.toISOString(),
+    });
+    
+    startTimer();
+    showSuccess('New link code generated!');
+  } catch (error) {
+    console.error('Error generating link code:', error);
+    showError('Failed to generate link code. Please try again.');
+  }
+}
+
+// ❌ Bad: Callback patterns and unclear state
+function generateCode(callback) {
+  fetch('/api/link-code', { method: 'POST' })
+    .then(response => response.json())
+    .then(data => {
+      document.getElementById('code').innerText = data.code;
+      callback(null, data);
+    })
+    .catch(err => callback(err));
+}
+```
+
+## 📊 Database and SQL Style
+
+### **Kysely Query Patterns**
+```typescript
+// ✅ Good: Clear, type-safe database queries
+async function getUserNotes(userId: string, status: TaskStatus = 'active'): Promise<Note[]> {
+  const db = getDatabase();
+  
+  const notes = await db
+    .selectFrom('notes')
+    .selectAll()
+    .where('user_id', '=', userId)
+    .where('status', '=', status)
+    .orderBy('created_at', 'desc')
+    .limit(50)
+    .execute();
+
+  return notes;
+}
+
+// Complex query with joins
+async function getUserStatsWithDetails(userId: string): Promise<UserStatsWithDetails> {
+  const db = getDatabase();
+  
+  const result = await db
+    .selectFrom('users')
+    .leftJoin('notes', 'users.id', 'notes.user_id')
+    .leftJoin('oauth_tokens', 'users.id', 'oauth_tokens.user_id')
+    .select([
+      'users.id',
+      'users.wa_id',
+      'users.created_at',
+      (eb) => eb.fn.count('notes.id').as('total_notes'),
+      (eb) => eb.fn.count('oauth_tokens.id').as('connected_services'),
+    ])
+    .where('users.id', '=', userId)
+    .groupBy(['users.id', 'users.wa_id', 'users.created_at'])
+    .executeTakeFirst();
+
+  return result;
+}
+
+// ❌ Bad: Raw SQL or unclear queries
+async function getNotes(id: string): Promise<any[]> {
+  const result = await db.raw('SELECT * FROM notes WHERE user_id = ?', [id]);
+  return result.rows;
+}
+```
+
+## 🧪 Testing Style
+
+### **Test Structure and Patterns**
+```typescript
+// ✅ Good: Clear test organization and naming
+describe('NotesService', () => {
+  let notesService: NotesService;
+  let mockMemoryService: MemoryService;
+  let testUserId: string;
+
+  beforeEach(async () => {
+    // Setup with clear mock objects
+    mockMemoryService = {
+      addNoteMemory: vi.fn().mockResolvedValue('memory-id'),
+      generateRunId: vi.fn().mockReturnValue('test-run-id'),
+    } as any;
+
+    container.registerInstance(MemoryService, mockMemoryService);
+    notesService = container.resolve(NotesService);
+
+    // Create test data
+    const { code } = await linkingService.generateLinkCode();
+    const user = await linkingService.bindUserToWhatsApp(code, '1234567890');
+    testUserId = user.id;
+  });
+
+  describe('addNote', () => {
+    it('should create a note with default priority', async () => {
+      // Arrange
+      const noteText = 'Test note content';
+
+      // Act
+      const note = await notesService.addNote(testUserId, noteText);
+
+      // Assert
+      expect(note.text).toBe(noteText);
+      expect(note.priority).toBe('MED');
+      expect(note.status).toBe('active');
+      expect(note.user_id).toBe(testUserId);
+      expect(mockMemoryService.addNoteMemory).toHaveBeenCalledWith(
+        testUserId,
+        'test-run-id',
+        noteText,
+        expect.any(String),
+        'MED',
+        undefined
+      );
+    });
+
+    it('should detect high priority keywords', async () => {
+      // Arrange
+      const urgentNote = 'Urgent task that needs immediate attention';
+
+      // Act
+      const note = await notesService.addNote(testUserId, urgentNote);
+
+      // Assert
+      expect(note.priority).toBe('HIGH');
+    });
+
+    it('should handle errors gracefully', async () => {
+      // Arrange
+      mockMemoryService.addNoteMemory = vi.fn().mockRejectedValue(new Error('Memory service error'));
+
+      // Act & Assert
+      await expect(
+        notesService.addNote(testUserId, 'Test note')
+      ).rejects.toThrow('Memory service error');
+    });
+  });
+});
+
+// ❌ Bad: Unclear test structure
+describe('notes', () => {
+  it('works', async () => {
+    const result = await service.add('user', 'text');
+    expect(result).toBeTruthy();
+  });
+});
+```
+
+## 🔧 Configuration and Environment
+
+### **Environment Variable Handling**
+```typescript
+// ✅ Good: Type-safe configuration with validation
+const configSchema = z.object({
+  APP_PORT: z.string().transform(Number).default('4000'),
+  POSTGRES_URL: z.string().min(1),
+  REDIS_URL: z.string().min(1),
+  WHATSAPP_TOKEN: z.string().min(1),
+  // ... other variables
+});
+
+export function loadConfig(): Config {
+  try {
+    const parsed = configSchema.parse(process.env);
+    
+    return {
+      app: {
+        port: parsed.APP_PORT,
+      },
+      database: {
+        url: parsed.POSTGRES_URL,
+      },
+      // ... other config
+    };
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      const missingVars = error.errors.map(err => err.path.join('.')).join(', ');
+      throw new Error(`Missing or invalid environment variables: ${missingVars}`);
+    }
+    throw error;
+  }
+}
+
+// ❌ Bad: Unsafe environment access
+const config = {
+  port: process.env.PORT || 4000, // Type mismatch
+  dbUrl: process.env.DB_URL, // Could be undefined
+};
+```
+
+## 📚 Documentation Style
+
+### **JSDoc Comments**
+```typescript
+/**
+ * Adds a new note for a user with automatic categorization and priority detection.
+ * 
+ * @param userId - The unique identifier of the user
+ * @param text - The note content text
+ * @param category - Optional category override (auto-detected if not provided)
+ * @param priority - Task priority level (default: 'MED')
+ * @param dueDate - Optional due date for the note
+ * @returns Promise resolving to the created note
+ * 
+ * @throws {Error} When user is not found or note creation fails
+ * 
+ * @example
+ * ```typescript
+ * const note = await notesService.addNote(
+ *   'user-123',
+ *   'Check car oil tomorrow',
+ *   'maintenance',
+ *   'HIGH',
+ *   new Date('2024-12-25')
+ * );
+ * ```
+ */
+async function addNote(
+  userId: string,
+  text: string,
+  category?: string,
+  priority: TaskPriority = 'MED',
+  dueDate?: Date
+): Promise<Note> {
+  // Implementation
+}
+```
+
+This comprehensive styling guide ensures consistency, readability, and maintainability across the entire Secretary AI codebase. Following these patterns will make the code easier to understand, debug, and extend.

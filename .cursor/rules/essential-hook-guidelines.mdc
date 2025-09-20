@@ -1,0 +1,1291 @@
+---
+alwaysApply: false
+---
+
+# Essential Hook Guidelines
+
+This document explains how to access common resources and data management instances within the Secretary AI project, analogous to "hooks" in some frameworks. These patterns provide consistent access to shared services, database connections, and external integrations.
+
+## 🎯 Core Concept
+
+In Secretary AI, "hooks" are standardized patterns for accessing shared resources, services, and data management instances. They ensure consistent initialization, dependency injection, and resource management across the application.
+
+## 🏗️ Dependency Injection Container
+
+### **Container Registration Pattern**
+
+```typescript
+// backend/index.ts - Service registration
+import { container } from 'tsyringe';
+
+// Register singleton services
+container.registerInstance(WhatsAppService, new WhatsAppService(config.whatsapp.token));
+container.registerInstance(GoogleCalendarService, new GoogleCalendarService(
+  config.google.clientId,
+  config.google.clientSecret
+));
+container.registerInstance(MemoryService, new MemoryService(
+  config.memory.apiUrl,
+  config.memory.password
+));
+```
+
+### **Service Resolution Pattern**
+
+```typescript
+// In any service or controller
+import { container } from 'tsyringe';
+
+export class NotesService {
+  constructor(
+    private memoryService: MemoryService = container.resolve(MemoryService)
+  ) {}
+}
+
+// Or resolve directly when needed
+const whatsAppService = container.resolve(WhatsAppService);
+```
+
+## 🗄️ Database Access Hooks
+
+### **Database Connection Hook**
+
+```typescript
+// backend/utils/database.ts
+import { Kysely, PostgresDialect } from 'kysely';
+import { Pool } from 'pg';
+import type { Database } from '../types/database.js';
+
+let db: Kysely<Database> | null = null;
+
+export function createDatabase(connectionString: string): Kysely<Database> {
+  if (db) {
+    return db;
+  }
+
+  const dialect = new PostgresDialect({
+    pool: new Pool({
+      connectionString,
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 2000,
+    }),
+  });
+
+  db = new Kysely<Database>({ dialect });
+  return db;
+}
+
+export function getDatabase(): Kysely<Database> {
+  if (!db) {
+    throw new Error('Database not initialized. Call createDatabase first.');
+  }
+  return db;
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// In any service that needs database access
+import { getDatabase } from '../utils/database.js';
+
+export class NotesService {
+  async addNote(userId: string, text: string): Promise<Note> {
+    const db = getDatabase(); // Hook to get database instance
+    
+    return await db
+      .insertInto('notes')
+      .values({ user_id: userId, text })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  }
+}
+```
+
+## 📝 Logging Hooks
+
+### **Logger Access Hook**
+
+```typescript
+// backend/utils/logger.ts
+import winston from 'winston';
+
+// Singleton logger instance
+const logger = winston.createLogger({
+  // ... configuration
+});
+
+export { logger };
+
+// Structured logging helpers
+export const logBusiness = (event: string, userId?: string, details?: Record<string, unknown>) => {
+  logger.info('Business Event', {
+    event,
+    userId,
+    details,
+    type: 'business',
+  });
+};
+
+export const logError = (message: string, error: Error, context?: Record<string, unknown>) => {
+  logger.error(message, {
+    error: {
+      message: error.message,
+      stack: error.stack,
+      name: error.name,
+    },
+    context,
+    type: 'error',
+  });
+};
+```
+
+### **Usage Pattern**
+
+```typescript
+// In any service or controller
+import { logBusiness, logError } from '../utils/logger.js';
+
+export class WhatsAppService {
+  async sendText(waId: string, text: string): Promise<void> {
+    try {
+      await this.whatsApp.sendMessage(waId, text);
+      
+      // Use logging hook for business events
+      logBusiness('whatsapp_message_sent', waId, {
+        messageLength: text.length,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      // Use logging hook for errors
+      logError('Failed to send WhatsApp message', error as Error, {
+        waId,
+        messageLength: text.length,
+      });
+      throw error;
+    }
+  }
+}
+```
+
+## 🔧 Configuration Hooks
+
+### **Configuration Access Hook**
+
+```typescript
+// backend/utils/config.ts
+import { z } from 'zod';
+import type { Config } from '../../shared/types.js';
+
+let config: Config | null = null;
+
+const configSchema = z.object({
+  APP_PORT: z.string().transform(Number).default('4000'),
+  POSTGRES_URL: z.string().min(1),
+  WHATSAPP_TOKEN: z.string().min(1),
+  // ... other config
+});
+
+export function loadConfig(): Config {
+  if (config) {
+    return config;
+  }
+
+  try {
+    const parsed = configSchema.parse(process.env);
+    
+    config = {
+      app: { port: parsed.APP_PORT },
+      database: { url: parsed.POSTGRES_URL },
+      whatsapp: { token: parsed.WHATSAPP_TOKEN },
+      // ... other config mapping
+    };
+    
+    return config;
+  } catch (error) {
+    throw new Error(`Configuration error: ${error.message}`);
+  }
+}
+
+export function getConfig(): Config {
+  if (!config) {
+    throw new Error('Configuration not loaded. Call loadConfig first.');
+  }
+  return config;
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// In services that need configuration
+import { getConfig } from '../utils/config.js';
+
+export class WhatsAppService {
+  constructor() {
+    const config = getConfig(); // Hook to get configuration
+    this.token = config.whatsapp.token;
+    this.apiUrl = config.whatsapp.apiUrl;
+  }
+}
+```
+
+## 🔄 Retry Policy Hooks
+
+### **Retry Hook System**
+
+```typescript
+// backend/utils/retry.ts
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  options: RetryOptions = {},
+  context?: { provider?: string; operation?: string }
+): Promise<T> {
+  // Implementation details...
+}
+
+// Service-specific retry hooks
+export const retryWhatsApp = async <T>(fn: () => Promise<T>): Promise<T> => {
+  return withRetry(fn, {
+    maxAttempts: 3,
+    baseDelay: 1000,
+    maxDelay: 5000,
+  }, { provider: 'whatsapp' });
+};
+
+export const retryGoogle = async <T>(fn: () => Promise<T>): Promise<T> => {
+  return withRetry(fn, {
+    maxAttempts: 3,
+    baseDelay: 500,
+    maxDelay: 3000,
+  }, { provider: 'google' });
+};
+```
+
+### **Usage Pattern**
+
+```typescript
+// Using retry hooks in services
+import { retryWhatsApp, retryGoogle } from '../utils/retry.js';
+
+export class WhatsAppService {
+  async sendMessage(waId: string, text: string): Promise<void> {
+    await retryWhatsApp(async () => {
+      return await this.whatsApp.sendMessage(waId, text);
+    });
+  }
+}
+
+export class GoogleCalendarService {
+  async createEvent(userId: string, event: CalendarEvent): Promise<string> {
+    const auth = await this.getAuthenticatedClient(userId);
+    
+    const response = await retryGoogle(async () => {
+      return await this.calendar.events.insert({
+        calendarId: 'primary',
+        requestBody: event,
+      });
+    });
+    
+    return response.data.id!;
+  }
+}
+```
+
+## 🧠 Memory Service Hooks
+
+### **Memory Access Hook**
+
+```typescript
+// backend/services/memory.ts
+export class MemoryService {
+  generateRunId(): string {
+    return uuidv4();
+  }
+  
+  async getContextForPrompt(userId: string, query: string): Promise<string> {
+    // Implementation...
+  }
+}
+
+// Memory service hook for other services
+export function useMemoryService(): MemoryService {
+  return container.resolve(MemoryService);
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// In AI Agent service
+export class FeatherAgentService {
+  private memoryService = container.resolve(MemoryService);
+  
+  async processMessage(inbound: WhatsAppInbound, userId: string): Promise<AgentResponse> {
+    const runId = this.memoryService.generateRunId(); // Hook for run ID
+    
+    // Get context using memory hook
+    const context = await this.memoryService.getContextForPrompt(
+      userId,
+      inbound.text || '',
+      5
+    );
+    
+    // Store conversation using memory hook
+    await this.memoryService.addConversationMemory(userId, runId, [
+      {
+        role: 'user',
+        content: inbound.text || 'Media message',
+        timestamp: new Date(inbound.timestamp * 1000),
+      },
+    ]);
+    
+    return response;
+  }
+}
+```
+
+## 🔐 Authentication Hooks
+
+### **OAuth Service Hooks**
+
+```typescript
+// Authentication hooks for different providers
+export class GoogleCalendarService {
+  async getAuthenticatedClient(userId: string): Promise<OAuth2Client> {
+    const db = getDatabase();
+    
+    const tokenRecord = await db
+      .selectFrom('oauth_tokens')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .where('provider', '=', 'google')
+      .executeTakeFirst();
+
+    if (!tokenRecord) {
+      throw new Error(`No Google tokens found for user ${userId}`);
+    }
+
+    const client = new google.auth.OAuth2(
+      this.clientId,
+      this.clientSecret,
+      this.redirectUrl
+    );
+
+    client.setCredentials({
+      access_token: tokenRecord.access_token || undefined,
+      refresh_token: tokenRecord.refresh_token || undefined,
+      expiry_date: tokenRecord.expires_at?.getTime(),
+    });
+
+    return client;
+  }
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// Using authentication hooks
+export class CalendarIntegrationService {
+  async createUserEvent(userId: string, eventData: CalendarEvent): Promise<void> {
+    const googleService = container.resolve(GoogleCalendarService);
+    
+    // Hook to get authenticated client
+    const auth = await googleService.getAuthenticatedClient(userId);
+    
+    // Use authenticated client for API calls
+    const calendar = google.calendar({ version: 'v3', auth });
+    await calendar.events.insert({
+      calendarId: 'primary',
+      requestBody: eventData,
+    });
+  }
+}
+```
+
+## 📊 User Context Hooks
+
+### **User Management Hook**
+
+```typescript
+// backend/services/linking.ts
+export class LinkingService {
+  async getCurrentUser(waId: string): Promise<User | null> {
+    const db = getDatabase();
+    
+    return await db
+      .selectFrom('users')
+      .selectAll()
+      .where('wa_id', '=', waId)
+      .executeTakeFirst() || null;
+  }
+  
+  async requireUser(waId: string): Promise<User> {
+    const user = await this.getCurrentUser(waId);
+    if (!user) {
+      throw new Error(`User not found for WhatsApp ID: ${waId}`);
+    }
+    return user;
+  }
+}
+
+// Hook function for easy access
+export function useLinkingService(): LinkingService {
+  return container.resolve(LinkingService);
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// In webhook controller
+export class WebhookController {
+  private linkingService = container.resolve(LinkingService);
+  
+  async processMessage(inbound: WhatsAppInbound): Promise<void> {
+    // Hook to get current user
+    const user = await this.linkingService.getCurrentUser(inbound.waId);
+    
+    if (!user) {
+      await this.handleUnlinkedUser(inbound);
+      return;
+    }
+    
+    // Process message for linked user
+    await this.processLinkedUserMessage(inbound, user);
+  }
+}
+```
+
+## ⏰ Scheduler Hooks
+
+### **Scheduling Service Hook**
+
+```typescript
+// backend/services/scheduler.ts
+export class SchedulerService {
+  async scheduleCustomReminder(
+    userId: string,
+    message: string,
+    scheduleTime: Date
+  ): Promise<string> {
+    // Implementation...
+  }
+  
+  async sendManualSummary(userId: string): Promise<boolean> {
+    // Implementation...
+  }
+}
+
+// Hook for scheduler access
+export function useScheduler(): SchedulerService {
+  return container.resolve(SchedulerService);
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// In extension API controller
+export class ExtensionController {
+  private schedulerService = container.resolve(SchedulerService);
+  
+  async sendManualSummary(req: Request, res: Response): Promise<void> {
+    const { userId } = req.params;
+    
+    // Hook to use scheduler service
+    const success = await this.schedulerService.sendManualSummary(userId);
+    
+    if (!success) {
+      res.status(404).json({ error: 'User not found or failed to send summary' });
+      return;
+    }
+    
+    res.json({ success: true, message: 'Daily summary sent successfully' });
+  }
+}
+```
+
+## 🔧 Utility Hooks
+
+### **Common Utility Hooks**
+
+```typescript
+// backend/utils/common.ts
+
+// Date/time utilities hook
+export function useTimeUtils() {
+  return {
+    getCurrentTimestamp: () => Math.floor(Date.now() / 1000),
+    formatDueDate: (date: Date, timezone: string) => {
+      return date.toLocaleString('en-US', { timeZone: timezone });
+    },
+    parseRelativeDate: (input: string) => {
+      const lowerInput = input.toLowerCase();
+      const now = new Date();
+      
+      if (lowerInput === 'today') return now;
+      if (lowerInput === 'tomorrow') {
+        const tomorrow = new Date(now);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        return tomorrow;
+      }
+      
+      return new Date(input);
+    },
+  };
+}
+
+// Validation utilities hook
+export function useValidation() {
+  return {
+    isValidWhatsAppId: (waId: string) => /^\d{10,15}$/.test(waId),
+    isValidLinkCode: (code: string) => /^\d{6}$/.test(code),
+    isValidEmail: (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
+    sanitizeInput: (input: string) => input.trim().slice(0, 1000), // Limit length
+  };
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// Using utility hooks
+export class NotesService {
+  async addNote(userId: string, text: string, dueInput?: string): Promise<Note> {
+    const { parseRelativeDate } = useTimeUtils();
+    const { sanitizeInput } = useValidation();
+    
+    // Use utility hooks
+    const sanitizedText = sanitizeInput(text);
+    const dueDate = dueInput ? parseRelativeDate(dueInput) : undefined;
+    
+    // Create note...
+  }
+}
+```
+
+## 🧪 Testing Hooks
+
+### **Test Setup Hooks**
+
+```typescript
+// backend/tests/setup.ts
+import { beforeEach, afterEach } from 'vitest';
+import { container } from 'tsyringe';
+
+// Test database hook
+export function useTestDatabase() {
+  return {
+    async cleanup() {
+      const db = getDatabase();
+      await db.deleteFrom('oauth_tokens').execute();
+      await db.deleteFrom('wa_messages').execute();
+      await db.deleteFrom('notes').execute();
+      await db.deleteFrom('temp_users').execute();
+      await db.deleteFrom('users').execute();
+    }
+  };
+}
+
+// Mock service hook
+export function useMockServices() {
+  return {
+    mockMemoryService: {
+      addMemory: vi.fn().mockResolvedValue('memory-id'),
+      generateRunId: vi.fn().mockReturnValue('test-run-id'),
+    } as any,
+    
+    mockWhatsAppService: {
+      sendText: vi.fn().mockResolvedValue(undefined),
+      isLinkCode: vi.fn().mockReturnValue(false),
+    } as any,
+  };
+}
+```
+
+### **Test Usage Pattern**
+
+```typescript
+// In test files
+describe('NotesService', () => {
+  let notesService: NotesService;
+  const { cleanup } = useTestDatabase();
+  const { mockMemoryService } = useMockServices();
+
+  beforeEach(async () => {
+    await cleanup();
+    container.registerInstance(MemoryService, mockMemoryService);
+    notesService = container.resolve(NotesService);
+  });
+
+  it('should create a note', async () => {
+    // Test implementation using hooks
+  });
+});
+```
+
+## 📋 Best Practices
+
+### **Hook Usage Guidelines**
+
+1. **Consistent Access**: Always use hooks for accessing shared resources
+2. **Error Handling**: Hooks should include proper error handling
+3. **Type Safety**: Maintain TypeScript types through hook interfaces
+4. **Testing**: Provide mock hooks for testing scenarios
+5. **Documentation**: Document hook parameters and return types
+
+### **Hook Design Principles**
+
+1. **Single Responsibility**: Each hook should have a clear, focused purpose
+2. **Predictable Behavior**: Hooks should behave consistently across calls
+3. **Resource Management**: Handle resource cleanup and connection pooling
+4. **Error Propagation**: Allow errors to bubble up with proper context
+5. **Performance**: Cache expensive operations when appropriate
+
+This hook system provides a consistent, maintainable way to access all common resources and services throughout the Secretary AI application, ensuring proper dependency management and resource utilization.# Essential Hook Guidelines
+
+This document explains how to access common resources and data management instances within the Secretary AI project, analogous to "hooks" in some frameworks. These patterns provide consistent access to shared services, database connections, and external integrations.
+
+## 🎯 Core Concept
+
+In Secretary AI, "hooks" are standardized patterns for accessing shared resources, services, and data management instances. They ensure consistent initialization, dependency injection, and resource management across the application.
+
+## 🏗️ Dependency Injection Container
+
+### **Container Registration Pattern**
+
+```typescript
+// backend/index.ts - Service registration
+import { container } from 'tsyringe';
+
+// Register singleton services
+container.registerInstance(WhatsAppService, new WhatsAppService(config.whatsapp.token));
+container.registerInstance(GoogleCalendarService, new GoogleCalendarService(
+  config.google.clientId,
+  config.google.clientSecret
+));
+container.registerInstance(MemoryService, new MemoryService(
+  config.memory.apiUrl,
+  config.memory.password
+));
+```
+
+### **Service Resolution Pattern**
+
+```typescript
+// In any service or controller
+import { container } from 'tsyringe';
+
+export class NotesService {
+  constructor(
+    private memoryService: MemoryService = container.resolve(MemoryService)
+  ) {}
+}
+
+// Or resolve directly when needed
+const whatsAppService = container.resolve(WhatsAppService);
+```
+
+## 🗄️ Database Access Hooks
+
+### **Database Connection Hook**
+
+```typescript
+// backend/utils/database.ts
+import { Kysely, PostgresDialect } from 'kysely';
+import { Pool } from 'pg';
+import type { Database } from '../types/database.js';
+
+let db: Kysely<Database> | null = null;
+
+export function createDatabase(connectionString: string): Kysely<Database> {
+  if (db) {
+    return db;
+  }
+
+  const dialect = new PostgresDialect({
+    pool: new Pool({
+      connectionString,
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 2000,
+    }),
+  });
+
+  db = new Kysely<Database>({ dialect });
+  return db;
+}
+
+export function getDatabase(): Kysely<Database> {
+  if (!db) {
+    throw new Error('Database not initialized. Call createDatabase first.');
+  }
+  return db;
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// In any service that needs database access
+import { getDatabase } from '../utils/database.js';
+
+export class NotesService {
+  async addNote(userId: string, text: string): Promise<Note> {
+    const db = getDatabase(); // Hook to get database instance
+    
+    return await db
+      .insertInto('notes')
+      .values({ user_id: userId, text })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  }
+}
+```
+
+## 📝 Logging Hooks
+
+### **Logger Access Hook**
+
+```typescript
+// backend/utils/logger.ts
+import winston from 'winston';
+
+// Singleton logger instance
+const logger = winston.createLogger({
+  // ... configuration
+});
+
+export { logger };
+
+// Structured logging helpers
+export const logBusiness = (event: string, userId?: string, details?: Record<string, unknown>) => {
+  logger.info('Business Event', {
+    event,
+    userId,
+    details,
+    type: 'business',
+  });
+};
+
+export const logError = (message: string, error: Error, context?: Record<string, unknown>) => {
+  logger.error(message, {
+    error: {
+      message: error.message,
+      stack: error.stack,
+      name: error.name,
+    },
+    context,
+    type: 'error',
+  });
+};
+```
+
+### **Usage Pattern**
+
+```typescript
+// In any service or controller
+import { logBusiness, logError } from '../utils/logger.js';
+
+export class WhatsAppService {
+  async sendText(waId: string, text: string): Promise<void> {
+    try {
+      await this.whatsApp.sendMessage(waId, text);
+      
+      // Use logging hook for business events
+      logBusiness('whatsapp_message_sent', waId, {
+        messageLength: text.length,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      // Use logging hook for errors
+      logError('Failed to send WhatsApp message', error as Error, {
+        waId,
+        messageLength: text.length,
+      });
+      throw error;
+    }
+  }
+}
+```
+
+## 🔧 Configuration Hooks
+
+### **Configuration Access Hook**
+
+```typescript
+// backend/utils/config.ts
+import { z } from 'zod';
+import type { Config } from '../../shared/types.js';
+
+let config: Config | null = null;
+
+const configSchema = z.object({
+  APP_PORT: z.string().transform(Number).default('4000'),
+  POSTGRES_URL: z.string().min(1),
+  WHATSAPP_TOKEN: z.string().min(1),
+  // ... other config
+});
+
+export function loadConfig(): Config {
+  if (config) {
+    return config;
+  }
+
+  try {
+    const parsed = configSchema.parse(process.env);
+    
+    config = {
+      app: { port: parsed.APP_PORT },
+      database: { url: parsed.POSTGRES_URL },
+      whatsapp: { token: parsed.WHATSAPP_TOKEN },
+      // ... other config mapping
+    };
+    
+    return config;
+  } catch (error) {
+    throw new Error(`Configuration error: ${error.message}`);
+  }
+}
+
+export function getConfig(): Config {
+  if (!config) {
+    throw new Error('Configuration not loaded. Call loadConfig first.');
+  }
+  return config;
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// In services that need configuration
+import { getConfig } from '../utils/config.js';
+
+export class WhatsAppService {
+  constructor() {
+    const config = getConfig(); // Hook to get configuration
+    this.token = config.whatsapp.token;
+    this.apiUrl = config.whatsapp.apiUrl;
+  }
+}
+```
+
+## 🔄 Retry Policy Hooks
+
+### **Retry Hook System**
+
+```typescript
+// backend/utils/retry.ts
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  options: RetryOptions = {},
+  context?: { provider?: string; operation?: string }
+): Promise<T> {
+  // Implementation details...
+}
+
+// Service-specific retry hooks
+export const retryWhatsApp = async <T>(fn: () => Promise<T>): Promise<T> => {
+  return withRetry(fn, {
+    maxAttempts: 3,
+    baseDelay: 1000,
+    maxDelay: 5000,
+  }, { provider: 'whatsapp' });
+};
+
+export const retryGoogle = async <T>(fn: () => Promise<T>): Promise<T> => {
+  return withRetry(fn, {
+    maxAttempts: 3,
+    baseDelay: 500,
+    maxDelay: 3000,
+  }, { provider: 'google' });
+};
+```
+
+### **Usage Pattern**
+
+```typescript
+// Using retry hooks in services
+import { retryWhatsApp, retryGoogle } from '../utils/retry.js';
+
+export class WhatsAppService {
+  async sendMessage(waId: string, text: string): Promise<void> {
+    await retryWhatsApp(async () => {
+      return await this.whatsApp.sendMessage(waId, text);
+    });
+  }
+}
+
+export class GoogleCalendarService {
+  async createEvent(userId: string, event: CalendarEvent): Promise<string> {
+    const auth = await this.getAuthenticatedClient(userId);
+    
+    const response = await retryGoogle(async () => {
+      return await this.calendar.events.insert({
+        calendarId: 'primary',
+        requestBody: event,
+      });
+    });
+    
+    return response.data.id!;
+  }
+}
+```
+
+## 🧠 Memory Service Hooks
+
+### **Memory Access Hook**
+
+```typescript
+// backend/services/memory.ts
+export class MemoryService {
+  generateRunId(): string {
+    return uuidv4();
+  }
+  
+  async getContextForPrompt(userId: string, query: string): Promise<string> {
+    // Implementation...
+  }
+}
+
+// Memory service hook for other services
+export function useMemoryService(): MemoryService {
+  return container.resolve(MemoryService);
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// In AI Agent service
+export class FeatherAgentService {
+  private memoryService = container.resolve(MemoryService);
+  
+  async processMessage(inbound: WhatsAppInbound, userId: string): Promise<AgentResponse> {
+    const runId = this.memoryService.generateRunId(); // Hook for run ID
+    
+    // Get context using memory hook
+    const context = await this.memoryService.getContextForPrompt(
+      userId,
+      inbound.text || '',
+      5
+    );
+    
+    // Store conversation using memory hook
+    await this.memoryService.addConversationMemory(userId, runId, [
+      {
+        role: 'user',
+        content: inbound.text || 'Media message',
+        timestamp: new Date(inbound.timestamp * 1000),
+      },
+    ]);
+    
+    return response;
+  }
+}
+```
+
+## 🔐 Authentication Hooks
+
+### **OAuth Service Hooks**
+
+```typescript
+// Authentication hooks for different providers
+export class GoogleCalendarService {
+  async getAuthenticatedClient(userId: string): Promise<OAuth2Client> {
+    const db = getDatabase();
+    
+    const tokenRecord = await db
+      .selectFrom('oauth_tokens')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .where('provider', '=', 'google')
+      .executeTakeFirst();
+
+    if (!tokenRecord) {
+      throw new Error(`No Google tokens found for user ${userId}`);
+    }
+
+    const client = new google.auth.OAuth2(
+      this.clientId,
+      this.clientSecret,
+      this.redirectUrl
+    );
+
+    client.setCredentials({
+      access_token: tokenRecord.access_token || undefined,
+      refresh_token: tokenRecord.refresh_token || undefined,
+      expiry_date: tokenRecord.expires_at?.getTime(),
+    });
+
+    return client;
+  }
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// Using authentication hooks
+export class CalendarIntegrationService {
+  async createUserEvent(userId: string, eventData: CalendarEvent): Promise<void> {
+    const googleService = container.resolve(GoogleCalendarService);
+    
+    // Hook to get authenticated client
+    const auth = await googleService.getAuthenticatedClient(userId);
+    
+    // Use authenticated client for API calls
+    const calendar = google.calendar({ version: 'v3', auth });
+    await calendar.events.insert({
+      calendarId: 'primary',
+      requestBody: eventData,
+    });
+  }
+}
+```
+
+## 📊 User Context Hooks
+
+### **User Management Hook**
+
+```typescript
+// backend/services/linking.ts
+export class LinkingService {
+  async getCurrentUser(waId: string): Promise<User | null> {
+    const db = getDatabase();
+    
+    return await db
+      .selectFrom('users')
+      .selectAll()
+      .where('wa_id', '=', waId)
+      .executeTakeFirst() || null;
+  }
+  
+  async requireUser(waId: string): Promise<User> {
+    const user = await this.getCurrentUser(waId);
+    if (!user) {
+      throw new Error(`User not found for WhatsApp ID: ${waId}`);
+    }
+    return user;
+  }
+}
+
+// Hook function for easy access
+export function useLinkingService(): LinkingService {
+  return container.resolve(LinkingService);
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// In webhook controller
+export class WebhookController {
+  private linkingService = container.resolve(LinkingService);
+  
+  async processMessage(inbound: WhatsAppInbound): Promise<void> {
+    // Hook to get current user
+    const user = await this.linkingService.getCurrentUser(inbound.waId);
+    
+    if (!user) {
+      await this.handleUnlinkedUser(inbound);
+      return;
+    }
+    
+    // Process message for linked user
+    await this.processLinkedUserMessage(inbound, user);
+  }
+}
+```
+
+## ⏰ Scheduler Hooks
+
+### **Scheduling Service Hook**
+
+```typescript
+// backend/services/scheduler.ts
+export class SchedulerService {
+  async scheduleCustomReminder(
+    userId: string,
+    message: string,
+    scheduleTime: Date
+  ): Promise<string> {
+    // Implementation...
+  }
+  
+  async sendManualSummary(userId: string): Promise<boolean> {
+    // Implementation...
+  }
+}
+
+// Hook for scheduler access
+export function useScheduler(): SchedulerService {
+  return container.resolve(SchedulerService);
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// In extension API controller
+export class ExtensionController {
+  private schedulerService = container.resolve(SchedulerService);
+  
+  async sendManualSummary(req: Request, res: Response): Promise<void> {
+    const { userId } = req.params;
+    
+    // Hook to use scheduler service
+    const success = await this.schedulerService.sendManualSummary(userId);
+    
+    if (!success) {
+      res.status(404).json({ error: 'User not found or failed to send summary' });
+      return;
+    }
+    
+    res.json({ success: true, message: 'Daily summary sent successfully' });
+  }
+}
+```
+
+## 🔧 Utility Hooks
+
+### **Common Utility Hooks**
+
+```typescript
+// backend/utils/common.ts
+
+// Date/time utilities hook
+export function useTimeUtils() {
+  return {
+    getCurrentTimestamp: () => Math.floor(Date.now() / 1000),
+    formatDueDate: (date: Date, timezone: string) => {
+      return date.toLocaleString('en-US', { timeZone: timezone });
+    },
+    parseRelativeDate: (input: string) => {
+      const lowerInput = input.toLowerCase();
+      const now = new Date();
+      
+      if (lowerInput === 'today') return now;
+      if (lowerInput === 'tomorrow') {
+        const tomorrow = new Date(now);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        return tomorrow;
+      }
+      
+      return new Date(input);
+    },
+  };
+}
+
+// Validation utilities hook
+export function useValidation() {
+  return {
+    isValidWhatsAppId: (waId: string) => /^\d{10,15}$/.test(waId),
+    isValidLinkCode: (code: string) => /^\d{6}$/.test(code),
+    isValidEmail: (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
+    sanitizeInput: (input: string) => input.trim().slice(0, 1000), // Limit length
+  };
+}
+```
+
+### **Usage Pattern**
+
+```typescript
+// Using utility hooks
+export class NotesService {
+  async addNote(userId: string, text: string, dueInput?: string): Promise<Note> {
+    const { parseRelativeDate } = useTimeUtils();
+    const { sanitizeInput } = useValidation();
+    
+    // Use utility hooks
+    const sanitizedText = sanitizeInput(text);
+    const dueDate = dueInput ? parseRelativeDate(dueInput) : undefined;
+    
+    // Create note...
+  }
+}
+```
+
+## 🧪 Testing Hooks
+
+### **Test Setup Hooks**
+
+```typescript
+// backend/tests/setup.ts
+import { beforeEach, afterEach } from 'vitest';
+import { container } from 'tsyringe';
+
+// Test database hook
+export function useTestDatabase() {
+  return {
+    async cleanup() {
+      const db = getDatabase();
+      await db.deleteFrom('oauth_tokens').execute();
+      await db.deleteFrom('wa_messages').execute();
+      await db.deleteFrom('notes').execute();
+      await db.deleteFrom('temp_users').execute();
+      await db.deleteFrom('users').execute();
+    }
+  };
+}
+
+// Mock service hook
+export function useMockServices() {
+  return {
+    mockMemoryService: {
+      addMemory: vi.fn().mockResolvedValue('memory-id'),
+      generateRunId: vi.fn().mockReturnValue('test-run-id'),
+    } as any,
+    
+    mockWhatsAppService: {
+      sendText: vi.fn().mockResolvedValue(undefined),
+      isLinkCode: vi.fn().mockReturnValue(false),
+    } as any,
+  };
+}
+```
+
+### **Test Usage Pattern**
+
+```typescript
+// In test files
+describe('NotesService', () => {
+  let notesService: NotesService;
+  const { cleanup } = useTestDatabase();
+  const { mockMemoryService } = useMockServices();
+
+  beforeEach(async () => {
+    await cleanup();
+    container.registerInstance(MemoryService, mockMemoryService);
+    notesService = container.resolve(NotesService);
+  });
+
+  it('should create a note', async () => {
+    // Test implementation using hooks
+  });
+});
+```
+
+## 📋 Best Practices
+
+### **Hook Usage Guidelines**
+
+1. **Consistent Access**: Always use hooks for accessing shared resources
+2. **Error Handling**: Hooks should include proper error handling
+3. **Type Safety**: Maintain TypeScript types through hook interfaces
+4. **Testing**: Provide mock hooks for testing scenarios
+5. **Documentation**: Document hook parameters and return types
+
+### **Hook Design Principles**
+
+1. **Single Responsibility**: Each hook should have a clear, focused purpose
+2. **Predictable Behavior**: Hooks should behave consistently across calls
+3. **Resource Management**: Handle resource cleanup and connection pooling
+4. **Error Propagation**: Allow errors to bubble up with proper context
+5. **Performance**: Cache expensive operations when appropriate
+
+This hook system provides a consistent, maintainable way to access all common resources and services throughout the Secretary AI application, ensuring proper dependency management and resource utilization.

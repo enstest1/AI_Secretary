@@ -1,0 +1,1079 @@
+# New Feature Guidelines
+
+This document provides comprehensive guidance for implementing new features in the Secretary AI project. Follow these guidelines to ensure consistency, maintainability, and quality across all new functionality.
+
+## Table of Contents
+
+1. [Feature Planning](#feature-planning)
+2. [Development Workflow](#development-workflow)
+3. [Code Implementation Standards](#code-implementation-standards)
+4. [Database Changes](#database-changes)
+5. [API Integration](#api-integration)
+6. [Testing Requirements](#testing-requirements)
+7. [Documentation Requirements](#documentation-requirements)
+8. [Security Considerations](#security-considerations)
+9. [Performance Guidelines](#performance-guidelines)
+10. [Deployment Checklist](#deployment-checklist)
+
+## Feature Planning
+
+### Requirements Analysis
+
+Before implementing any new feature:
+
+1. **Define the problem clearly**
+   - What user need does this address?
+   - How does it fit into the overall product vision?
+   - What are the acceptance criteria?
+
+2. **Technical assessment**
+   - Review existing codebase for similar patterns
+   - Identify required dependencies and integrations
+   - Assess impact on existing functionality
+
+3. **Design considerations**
+   - Database schema changes
+   - API endpoint design
+   - User interface requirements
+   - External service integrations
+
+### Feature Documentation Template
+
+Create a feature specification document:
+
+```markdown
+# Feature: [Feature Name]
+
+## Overview
+Brief description of the feature and its purpose.
+
+## User Stories
+- As a [user type], I want [goal] so that [benefit]
+
+## Technical Requirements
+- Database changes required
+- New API endpoints
+- External integrations
+- Dependencies
+
+## Acceptance Criteria
+- [ ] Specific, measurable criteria
+- [ ] Edge cases covered
+- [ ] Performance requirements
+
+## Implementation Plan
+1. Step-by-step breakdown
+2. Dependencies and order
+3. Testing strategy
+```
+
+## Development Workflow
+
+### Branch Strategy
+
+```bash
+# Create feature branch from main
+git checkout main
+git pull origin main
+git checkout -b feature/feature-name
+
+# Work on feature with meaningful commits
+git add .
+git commit -m "feat: implement core functionality for feature-name"
+
+# Push and create PR when ready
+git push origin feature/feature-name
+```
+
+### Commit Message Standards
+
+Follow conventional commit format:
+
+```bash
+feat: add new calendar recurring event support
+fix: resolve WhatsApp message parsing edge case
+docs: update API documentation for notes endpoint
+test: add integration tests for OneDrive upload
+refactor: extract common retry logic to utility
+```
+
+### Code Review Process
+
+1. **Self-review checklist**
+   - [ ] Code follows project style guidelines
+   - [ ] All tests pass
+   - [ ] Documentation updated
+   - [ ] No sensitive data exposed
+   - [ ] Error handling implemented
+
+2. **PR description template**
+   ```markdown
+   ## What
+   Brief description of changes
+
+   ## Why
+   Reasoning behind the changes
+
+   ## Testing
+   How the changes were tested
+
+   ## Screenshots/Demo
+   Visual evidence if applicable
+   ```
+
+## Code Implementation Standards
+
+### Service Implementation Pattern
+
+All new services should follow this structure:
+
+```typescript
+import { injectable, inject } from 'tsyringe';
+import { Logger } from 'winston';
+import { Database } from '../utils/database.js';
+
+interface ServiceDependencies {
+  database: Database;
+  logger: Logger;
+}
+
+@injectable()
+export class NewFeatureService {
+  private database: Database;
+  private logger: Logger;
+
+  constructor(
+    @inject('Database') database: Database,
+    @inject('Logger') logger: Logger
+  ) {
+    this.database = database;
+    this.logger = logger;
+  }
+
+  async performOperation(data: OperationData): Promise<OperationResult> {
+    const startTime = Date.now();
+    
+    this.logger.info('new_feature.operation.started', {
+      operation: 'perform_operation',
+      dataSize: data.items?.length
+    });
+
+    try {
+      // Implementation here
+      const result = await this.executeOperation(data);
+      
+      this.logger.info('new_feature.operation.completed', {
+        operation: 'perform_operation',
+        duration: Date.now() - startTime,
+        resultCount: result.items.length
+      });
+      
+      return result;
+    } catch (error) {
+      this.logger.error('new_feature.operation.failed', {
+        operation: 'perform_operation',
+        error: error.message,
+        stack: error.stack,
+        duration: Date.now() - startTime
+      });
+      throw error;
+    }
+  }
+
+  private async executeOperation(data: OperationData): Promise<OperationResult> {
+    // Private implementation details
+  }
+}
+```
+
+### API Endpoint Pattern
+
+```typescript
+import { Router } from 'express';
+import { container } from 'tsyringe';
+import { z } from 'zod';
+import { validateRequest } from '../middleware/validation.js';
+import { authenticateUser } from '../middleware/auth.js';
+import { NewFeatureService } from '../services/newFeature.js';
+
+const router = Router();
+const newFeatureService = container.resolve(NewFeatureService);
+
+// Request/Response schemas
+const CreateRequestSchema = z.object({
+  name: z.string().min(1).max(100),
+  description: z.string().optional(),
+  settings: z.object({
+    enabled: z.boolean(),
+    priority: z.enum(['low', 'medium', 'high'])
+  })
+});
+
+const CreateResponseSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  createdAt: z.string().datetime(),
+  status: z.enum(['active', 'pending'])
+});
+
+// Endpoint implementation
+router.post('/new-feature',
+  authenticateUser,
+  validateRequest({ body: CreateRequestSchema }),
+  async (req, res) => {
+    try {
+      const userId = req.user.id;
+      const data = req.body;
+      
+      const result = await newFeatureService.create(data, userId);
+      
+      res.status(201).json({
+        success: true,
+        data: result
+      });
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: 'Failed to create new feature'
+      });
+    }
+  }
+);
+
+export { router as newFeatureRouter };
+```
+
+### Type Definitions
+
+Create comprehensive TypeScript interfaces:
+
+```typescript
+// interfaces/newFeature.ts
+export interface NewFeatureConfig {
+  readonly id: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly settings: NewFeatureSettings;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+export interface NewFeatureSettings {
+  enabled: boolean;
+  priority: 'low' | 'medium' | 'high';
+  notifications: NotificationSettings;
+}
+
+export interface NotificationSettings {
+  email: boolean;
+  webhook?: string;
+  frequency: 'immediate' | 'daily' | 'weekly';
+}
+
+export interface CreateNewFeatureRequest {
+  name: string;
+  description?: string;
+  settings: Partial<NewFeatureSettings>;
+}
+
+export interface UpdateNewFeatureRequest {
+  name?: string;
+  description?: string;
+  settings?: Partial<NewFeatureSettings>;
+}
+```
+
+## Database Changes
+
+### Migration Pattern
+
+```sql
+-- migrations/20240524_add_new_feature_table.sql
+BEGIN;
+
+-- Create main table
+CREATE TABLE new_feature_configs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name VARCHAR(100) NOT NULL,
+  description TEXT,
+  settings JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+  
+  -- Constraints
+  CONSTRAINT unique_user_feature_name UNIQUE (user_id, name),
+  CONSTRAINT valid_settings CHECK (jsonb_typeof(settings) = 'object')
+);
+
+-- Create indexes
+CREATE INDEX idx_new_feature_configs_user_id ON new_feature_configs (user_id);
+CREATE INDEX idx_new_feature_configs_name ON new_feature_configs (name);
+CREATE INDEX idx_new_feature_configs_created_at ON new_feature_configs (created_at);
+
+-- Add GIN index for JSONB settings if needed
+CREATE INDEX idx_new_feature_configs_settings ON new_feature_configs USING gin (settings);
+
+-- Create updated_at trigger
+CREATE TRIGGER trigger_new_feature_configs_updated_at
+  BEFORE UPDATE ON new_feature_configs
+  FOR EACH ROW
+  EXECUTE FUNCTION update_updated_at_column();
+
+COMMIT;
+```
+
+### Repository Pattern
+
+```typescript
+import { Database } from '../utils/database.js';
+import { NewFeatureConfig, CreateNewFeatureRequest } from '../interfaces/newFeature.js';
+
+export class NewFeatureRepository {
+  constructor(private database: Database) {}
+
+  async create(data: CreateNewFeatureRequest, userId: string): Promise<NewFeatureConfig> {
+    const result = await this.database
+      .insertInto('new_feature_configs')
+      .values({
+        user_id: userId,
+        name: data.name,
+        description: data.description,
+        settings: JSON.stringify(data.settings || {})
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    return this.mapToConfig(result);
+  }
+
+  async findByUser(userId: string): Promise<NewFeatureConfig[]> {
+    const results = await this.database
+      .selectFrom('new_feature_configs')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .orderBy('created_at', 'desc')
+      .execute();
+
+    return results.map(this.mapToConfig);
+  }
+
+  async findById(id: string, userId: string): Promise<NewFeatureConfig | null> {
+    const result = await this.database
+      .selectFrom('new_feature_configs')
+      .selectAll()
+      .where('id', '=', id)
+      .where('user_id', '=', userId)
+      .executeTakeFirst();
+
+    return result ? this.mapToConfig(result) : null;
+  }
+
+  private mapToConfig(row: any): NewFeatureConfig {
+    return {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      settings: JSON.parse(row.settings),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at
+    };
+  }
+}
+```
+
+## API Integration
+
+### External Service Integration
+
+```typescript
+import { injectable, inject } from 'tsyringe';
+import { Logger } from 'winston';
+import { retryWithBackoff } from '../utils/retry.js';
+
+@injectable()
+export class ExternalServiceIntegration {
+  private logger: Logger;
+  private apiKey: string;
+  private baseUrl: string;
+
+  constructor(@inject('Logger') logger: Logger) {
+    this.logger = logger;
+    this.apiKey = process.env.EXTERNAL_SERVICE_API_KEY!;
+    this.baseUrl = process.env.EXTERNAL_SERVICE_BASE_URL!;
+  }
+
+  async performApiCall(data: ApiRequestData): Promise<ApiResponse> {
+    const startTime = Date.now();
+    
+    this.logger.info('external_service.api_call.started', {
+      service: 'external_service',
+      operation: data.operation,
+      requestId: data.requestId
+    });
+
+    try {
+      const response = await retryWithBackoff(
+        () => this.makeHttpRequest(data),
+        {
+          maxAttempts: 3,
+          baseDelay: 1000,
+          maxDelay: 10000,
+          backoffFactor: 2
+        }
+      );
+
+      this.logger.info('external_service.api_call.completed', {
+        service: 'external_service',
+        operation: data.operation,
+        requestId: data.requestId,
+        statusCode: response.status,
+        duration: Date.now() - startTime
+      });
+
+      return response.data;
+    } catch (error) {
+      this.logger.error('external_service.api_call.failed', {
+        service: 'external_service',
+        operation: data.operation,
+        requestId: data.requestId,
+        error: error.message,
+        statusCode: error.response?.status,
+        duration: Date.now() - startTime
+      });
+      throw error;
+    }
+  }
+
+  private async makeHttpRequest(data: ApiRequestData): Promise<any> {
+    const response = await fetch(`${this.baseUrl}${data.endpoint}`, {
+      method: data.method,
+      headers: {
+        'Authorization': `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'SecretaryAI/1.0'
+      },
+      body: data.body ? JSON.stringify(data.body) : undefined
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+
+    return response.json();
+  }
+}
+```
+
+### Rate Limiting
+
+```typescript
+interface RateLimitConfig {
+  windowMs: number;
+  maxRequests: number;
+  skipSuccessful?: boolean;
+}
+
+export class RateLimiter {
+  private requests: Map<string, number[]> = new Map();
+
+  async checkLimit(key: string, config: RateLimitConfig): Promise<boolean> {
+    const now = Date.now();
+    const windowStart = now - config.windowMs;
+    
+    // Clean old requests
+    const currentRequests = this.requests.get(key) || [];
+    const validRequests = currentRequests.filter(time => time > windowStart);
+    
+    if (validRequests.length >= config.maxRequests) {
+      return false; // Rate limit exceeded
+    }
+    
+    // Add current request
+    validRequests.push(now);
+    this.requests.set(key, validRequests);
+    
+    return true; // Request allowed
+  }
+}
+```
+
+## Testing Requirements
+
+### Unit Tests
+
+```typescript
+// tests/services/newFeature.test.ts
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { NewFeatureService } from '../../backend/services/newFeature.js';
+import { createMockDatabase, createMockLogger } from '../helpers/mocks.js';
+
+describe('NewFeatureService', () => {
+  let service: NewFeatureService;
+  let mockDatabase: any;
+  let mockLogger: any;
+
+  beforeEach(() => {
+    mockDatabase = createMockDatabase();
+    mockLogger = createMockLogger();
+    service = new NewFeatureService(mockDatabase, mockLogger);
+  });
+
+  describe('create', () => {
+    it('should create new feature successfully', async () => {
+      // Arrange
+      const userId = 'user-123';
+      const data = {
+        name: 'Test Feature',
+        description: 'Test description',
+        settings: { enabled: true, priority: 'high' as const }
+      };
+
+      mockDatabase.insertInto.mockReturnValue({
+        values: vi.fn().mockReturnValue({
+          returningAll: vi.fn().mockReturnValue({
+            executeTakeFirstOrThrow: vi.fn().mockResolvedValue({
+              id: 'feature-123',
+              user_id: userId,
+              name: data.name,
+              description: data.description,
+              settings: JSON.stringify(data.settings),
+              created_at: new Date(),
+              updated_at: new Date()
+            })
+          })
+        })
+      });
+
+      // Act
+      const result = await service.create(data, userId);
+
+      // Assert
+      expect(result).toMatchObject({
+        id: 'feature-123',
+        name: 'Test Feature',
+        settings: { enabled: true, priority: 'high' }
+      });
+
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        'new_feature.create.completed',
+        expect.objectContaining({
+          operation: 'create',
+          userId: userId
+        })
+      );
+    });
+
+    it('should handle creation errors gracefully', async () => {
+      // Arrange
+      const userId = 'user-123';
+      const data = { name: 'Test Feature' };
+      const error = new Error('Database error');
+
+      mockDatabase.insertInto.mockReturnValue({
+        values: vi.fn().mockReturnValue({
+          returningAll: vi.fn().mockReturnValue({
+            executeTakeFirstOrThrow: vi.fn().mockRejectedValue(error)
+          })
+        })
+      });
+
+      // Act & Assert
+      await expect(service.create(data, userId)).rejects.toThrow('Database error');
+
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'new_feature.create.failed',
+        expect.objectContaining({
+          error: 'Database error',
+          userId: userId
+        })
+      );
+    });
+  });
+});
+```
+
+### Integration Tests
+
+```typescript
+// tests/integration/newFeature.test.ts
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import request from 'supertest';
+import { app } from '../../backend/index.js';
+import { setupTestDatabase, cleanupTestDatabase } from '../helpers/database.js';
+import { createTestUser, getAuthToken } from '../helpers/auth.js';
+
+describe('New Feature API Integration', () => {
+  let authToken: string;
+  let userId: string;
+
+  beforeEach(async () => {
+    await setupTestDatabase();
+    const user = await createTestUser();
+    userId = user.id;
+    authToken = getAuthToken(user);
+  });
+
+  afterEach(async () => {
+    await cleanupTestDatabase();
+  });
+
+  describe('POST /api/new-feature', () => {
+    it('should create new feature successfully', async () => {
+      const featureData = {
+        name: 'Integration Test Feature',
+        description: 'Created during integration testing',
+        settings: {
+          enabled: true,
+          priority: 'medium'
+        }
+      };
+
+      const response = await request(app)
+        .post('/api/new-feature')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send(featureData)
+        .expect(201);
+
+      expect(response.body).toMatchObject({
+        success: true,
+        data: {
+          name: 'Integration Test Feature',
+          settings: { enabled: true, priority: 'medium' }
+        }
+      });
+    });
+
+    it('should validate request data', async () => {
+      const invalidData = {
+        name: '', // Invalid: empty name
+        settings: { priority: 'invalid' } // Invalid: unknown priority
+      };
+
+      const response = await request(app)
+        .post('/api/new-feature')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send(invalidData)
+        .expect(400);
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.errors).toBeDefined();
+    });
+  });
+});
+```
+
+### Test Coverage Requirements
+
+- **Minimum 80% code coverage** for all new features
+- **Unit tests** for all service methods
+- **Integration tests** for all API endpoints
+- **Error path testing** for all error scenarios
+- **Edge case testing** for boundary conditions
+
+```bash
+# Run tests with coverage
+npm run test:coverage
+
+# Coverage should show:
+# Statements   : 80% ( 120/150 )
+# Branches     : 80% ( 40/50 )
+# Functions    : 80% ( 32/40 )
+# Lines        : 80% ( 115/144 )
+```
+
+## Documentation Requirements
+
+### Code Documentation
+
+```typescript
+/**
+ * Service for managing new feature configurations and operations.
+ * Provides CRUD operations and business logic for feature management.
+ * 
+ * @example
+ * ```typescript
+ * const service = container.resolve(NewFeatureService);
+ * const feature = await service.create({
+ *   name: 'My Feature',
+ *   settings: { enabled: true, priority: 'high' }
+ * }, userId);
+ * ```
+ */
+@injectable()
+export class NewFeatureService {
+  /**
+   * Creates a new feature configuration for the specified user.
+   * 
+   * @param data - The feature configuration data
+   * @param userId - The ID of the user creating the feature
+   * @returns Promise resolving to the created feature configuration
+   * @throws {ValidationError} When data validation fails
+   * @throws {DatabaseError} When database operation fails
+   */
+  async create(data: CreateNewFeatureRequest, userId: string): Promise<NewFeatureConfig> {
+    // Implementation
+  }
+}
+```
+
+### API Documentation
+
+Update the API documentation:
+
+```typescript
+/**
+ * @swagger
+ * /api/new-feature:
+ *   post:
+ *     summary: Create a new feature configuration
+ *     tags: [New Feature]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/CreateNewFeatureRequest'
+ *     responses:
+ *       201:
+ *         description: Feature created successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   $ref: '#/components/schemas/NewFeatureConfig'
+ *       400:
+ *         description: Invalid request data
+ *       401:
+ *         description: Unauthorized
+ *       500:
+ *         description: Internal server error
+ */
+```
+
+### README Updates
+
+Add new features to the main README.md:
+
+```markdown
+## Features
+
+### New Feature Name
+Brief description of what this feature does and how users can benefit from it.
+
+**Configuration:**
+- Setting 1: Description
+- Setting 2: Description
+
+**API Endpoints:**
+- `POST /api/new-feature` - Create new configuration
+- `GET /api/new-feature` - List user configurations
+- `PUT /api/new-feature/:id` - Update configuration
+- `DELETE /api/new-feature/:id` - Delete configuration
+```
+
+## Security Considerations
+
+### Input Validation
+
+```typescript
+import { z } from 'zod';
+
+// Comprehensive validation schemas
+const CreateFeatureSchema = z.object({
+  name: z.string()
+    .min(1, 'Name is required')
+    .max(100, 'Name too long')
+    .regex(/^[a-zA-Z0-9\s-_]+$/, 'Invalid characters in name'),
+  
+  description: z.string()
+    .max(500, 'Description too long')
+    .optional(),
+    
+  settings: z.object({
+    enabled: z.boolean(),
+    priority: z.enum(['low', 'medium', 'high']),
+    notifications: z.object({
+      email: z.boolean(),
+      webhook: z.string().url().optional(),
+      frequency: z.enum(['immediate', 'daily', 'weekly'])
+    }).optional()
+  })
+});
+
+// Use in middleware
+export const validateCreateFeature = validateRequest({
+  body: CreateFeatureSchema
+});
+```
+
+### Authorization
+
+```typescript
+// Role-based access control
+export const requireFeatureAccess = (action: 'create' | 'read' | 'update' | 'delete') => {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const user = req.user;
+    const featureId = req.params.id;
+    
+    // Check user permissions
+    if (!user.hasPermission(`feature:${action}`)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Insufficient permissions'
+      });
+    }
+    
+    // Check resource ownership for specific actions
+    if (featureId && ['read', 'update', 'delete'].includes(action)) {
+      const feature = await newFeatureService.findById(featureId, user.id);
+      if (!feature) {
+        return res.status(404).json({
+          success: false,
+          error: 'Feature not found'
+        });
+      }
+    }
+    
+    next();
+  };
+};
+```
+
+### Data Sanitization
+
+```typescript
+// Sanitize user input
+export function sanitizeFeatureData(data: any): CreateNewFeatureRequest {
+  return {
+    name: data.name?.toString().trim(),
+    description: data.description?.toString().trim(),
+    settings: {
+      enabled: Boolean(data.settings?.enabled),
+      priority: data.settings?.priority in ['low', 'medium', 'high'] 
+        ? data.settings.priority 
+        : 'medium',
+      notifications: {
+        email: Boolean(data.settings?.notifications?.email),
+        webhook: data.settings?.notifications?.webhook?.toString().trim(),
+        frequency: data.settings?.notifications?.frequency in ['immediate', 'daily', 'weekly']
+          ? data.settings.notifications.frequency
+          : 'daily'
+      }
+    }
+  };
+}
+```
+
+## Performance Guidelines
+
+### Database Query Optimization
+
+```typescript
+// Use proper indexes and query optimization
+export class OptimizedRepository {
+  async findFeaturesByUser(userId: string, options: PaginationOptions): Promise<PaginatedResult<NewFeatureConfig>> {
+    // Use pagination to limit result sets
+    const query = this.database
+      .selectFrom('new_feature_configs')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .orderBy('created_at', 'desc')
+      .limit(options.limit)
+      .offset(options.offset);
+    
+    // Execute count query in parallel
+    const [results, totalCount] = await Promise.all([
+      query.execute(),
+      this.database
+        .selectFrom('new_feature_configs')
+        .select('count(*) as count')
+        .where('user_id', '=', userId)
+        .executeTakeFirstOrThrow()
+    ]);
+    
+    return {
+      items: results.map(this.mapToConfig),
+      total: Number(totalCount.count),
+      page: Math.floor(options.offset / options.limit) + 1,
+      limit: options.limit
+    };
+  }
+}
+```
+
+### Caching Strategy
+
+```typescript
+import { Redis } from 'ioredis';
+
+export class CachedFeatureService {
+  constructor(
+    private featureService: NewFeatureService,
+    private redis: Redis
+  ) {}
+
+  async getFeature(id: string, userId: string): Promise<NewFeatureConfig | null> {
+    const cacheKey = `feature:${userId}:${id}`;
+    
+    // Try cache first
+    const cached = await this.redis.get(cacheKey);
+    if (cached) {
+      return JSON.parse(cached);
+    }
+    
+    // Fallback to database
+    const feature = await this.featureService.findById(id, userId);
+    if (feature) {
+      // Cache for 5 minutes
+      await this.redis.setex(cacheKey, 300, JSON.stringify(feature));
+    }
+    
+    return feature;
+  }
+
+  async invalidateCache(userId: string, featureId?: string): Promise<void> {
+    if (featureId) {
+      await this.redis.del(`feature:${userId}:${featureId}`);
+    } else {
+      // Invalidate all user features
+      const keys = await this.redis.keys(`feature:${userId}:*`);
+      if (keys.length > 0) {
+        await this.redis.del(...keys);
+      }
+    }
+  }
+}
+```
+
+### Memory Management
+
+```typescript
+// Use streams for large data processing
+import { Transform } from 'stream';
+
+export async function processLargeDataset(
+  dataSource: AsyncIterable<FeatureData>,
+  processor: (data: FeatureData) => Promise<ProcessedData>
+): Promise<void> {
+  const processStream = new Transform({
+    objectMode: true,
+    async transform(chunk: FeatureData, encoding, callback) {
+      try {
+        const processed = await processor(chunk);
+        callback(null, processed);
+      } catch (error) {
+        callback(error);
+      }
+    }
+  });
+
+  // Process data in chunks to avoid memory issues
+  for await (const data of dataSource) {
+    processStream.write(data);
+  }
+  
+  processStream.end();
+}
+```
+
+## Deployment Checklist
+
+### Pre-deployment Verification
+
+- [ ] All tests pass (`npm run test`)
+- [ ] Linting passes (`npm run lint`)
+- [ ] Type checking passes (`npm run typecheck`)
+- [ ] Code coverage ≥ 80%
+- [ ] Database migrations tested
+- [ ] Environment variables documented
+- [ ] Security review completed
+- [ ] Performance testing done
+
+### Database Migration Deployment
+
+```bash
+# Run migration in production
+npm run db:migrate:up
+
+# Verify migration success
+npm run db:migrate:status
+
+# Rollback if needed (prepare rollback scripts)
+npm run db:migrate:down
+```
+
+### Feature Flags
+
+```typescript
+// Use feature flags for gradual rollout
+export class FeatureToggle {
+  static isEnabled(feature: string, userId?: string): boolean {
+    const flagKey = `feature_flag:${feature}`;
+    
+    // Check environment variable first
+    const envFlag = process.env[flagKey.toUpperCase()];
+    if (envFlag !== undefined) {
+      return envFlag === 'true';
+    }
+    
+    // Check user-specific flags
+    if (userId) {
+      const userFlag = process.env[`${flagKey.toUpperCase()}_USER_${userId}`];
+      if (userFlag !== undefined) {
+        return userFlag === 'true';
+      }
+    }
+    
+    // Default to disabled
+    return false;
+  }
+}
+
+// Use in services
+if (FeatureToggle.isEnabled('new_feature', userId)) {
+  // New feature logic
+} else {
+  // Fallback to existing behavior
+}
+```
+
+### Monitoring and Alerting
+
+```typescript
+// Add metrics for new features
+export class FeatureMetrics {
+  static recordFeatureUsage(featureName: string, userId: string, action: string): void {
+    logger.info('feature.usage', {
+      feature: featureName,
+      userId: userId,
+      action: action,
+      timestamp: new Date().toISOString()
+    });
+    
+    // Send to metrics service if available
+    if (process.env.METRICS_ENDPOINT) {
+      fetch(process.env.METRICS_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          metric: 'feature_usage',
+          tags: { feature: featureName, action },
+          value: 1,
+          timestamp: Date.now()
+        })
+      }).catch(error => {
+        logger.warn('Failed to send metrics', { error: error.message });
+      });
+    }
+  }
+}
+```
+
+Following these guidelines ensures that new features are implemented consistently, securely, and maintainably within the Secretary AI project.

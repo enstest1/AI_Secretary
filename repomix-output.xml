@@ -1,0 +1,1063 @@
+This file is a merged representation of a subset of the codebase, containing specifically included files, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of a subset of the repository's contents that is considered the most important context.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Only files matching these patterns are included: backend/routes/oauth.ts, backend/migrations/*.sql, backend/index.ts, chrome-extension/src/js/*.js, .env
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+backend/index.ts
+backend/migrations/learning_tables.sql
+backend/migrations/supabase_setup.sql
+backend/routes/oauth.ts
+chrome-extension/src/js/popup.js
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="backend/index.ts">
+console.log('START index.ts - Loading begins');
+import "reflect-metadata";
+console.log('reflect-metadata imported');
+import express from 'express';
+console.log('express imported');
+import { logger } from './utils/logger.js';
+console.log('logger imported');
+import 'dotenv/config';
+console.log('dotenv imported');
+import notesController from './controllers/notes.js';
+console.log('notesController imported');
+import summaryController from './controllers/summary.js';
+import learningRoutes from './routes/learning.js';
+import schedulerRoutes from './routes/scheduler.js';
+import whatsappRoutes from './routes/whatsapp.js';
+import oauthRoutes from './routes/oauth.js';
+import { container } from 'tsyringe';
+import { supabase } from './utils/supabase.js';
+
+// --- 2. Import all services that will be injected ---
+import { NotesService } from './services/notes.js';
+import { MemoryService } from './services/memory.js';
+import { AIService } from './services/ai.js';
+import { FeatherAgentService } from './services/agent.js';
+import { GoogleCalendarService } from './services/google.js';
+import { MicrosoftGraphService } from './services/microsoft.js';
+import { WhatsAppService } from './services/whatsapp.js';
+import { OpenPipeService } from './services/openpipe.js';
+import { LinkingService } from './services/linking.js';
+import { SchedulerService } from './services/scheduler.js';
+
+async function main() {
+    logger.info('Backend starting up...');
+
+    // --- 3. Explicitly Register All Services with the DI Container ---
+    container.register(NotesService, { useClass: NotesService });
+    container.register(MemoryService, { useClass: MemoryService });
+    container.register(AIService, { useClass: AIService });
+    container.register(FeatherAgentService, { useClass: FeatherAgentService });
+    container.register(GoogleCalendarService, { useClass: GoogleCalendarService });
+    container.register(MicrosoftGraphService, { useClass: MicrosoftGraphService });
+    container.register(WhatsAppService, { useClass: WhatsAppService });
+    container.register(OpenPipeService, { useClass: OpenPipeService });
+    container.register(LinkingService, { useClass: LinkingService });
+    container.register(SchedulerService, { useClass: SchedulerService });
+    container.registerInstance('openRouterApiKey', process.env.OPENROUTER_API_KEY || '');
+    container.registerInstance('googleClientId', process.env.GOOGLE_CLIENT_ID || '');
+    container.registerInstance('googleClientSecret', process.env.GOOGLE_CLIENT_SECRET || '');
+    container.registerInstance('googleRedirectUrl', process.env.GOOGLE_REDIRECT_URL || 'http://localhost:3000/auth/google/callback');
+    container.registerInstance('microsoftClientId', process.env.MICROSOFT_CLIENT_ID || '');
+    container.registerInstance('microsoftClientSecret', process.env.MICROSOFT_CLIENT_SECRET || '');
+    container.registerInstance('microsoftRedirectUrl', process.env.MICROSOFT_REDIRECT_URI || 'http://localhost:3000/auth/microsoft/callback');
+    logger.info('All services explicitly registered with DI container.');
+    console.log('All services explicitly registered with DI container.');
+
+    // Test Supabase connection - temporarily disabled for testing
+    try {
+        console.log('Testing Supabase connection...');
+        const { data, error } = await supabase.from('notes').select('id').limit(1);
+        if (error) throw error;
+        logger.info('✅ Supabase connection successful');
+        console.log('Supabase connection successful');
+    } catch (error) {
+        logger.warn('Supabase connection failed, continuing without database:', { error });
+        console.log('⚠️ Supabase connection failed, continuing without database');
+    }
+
+    // Global error handlers
+    process.on('unhandledRejection', (reason, promise) => {
+      logger.error('Unhandled Rejection at:', { promise, reason });
+    });
+    process.on('uncaughtException', (error) => {
+      logger.error('Uncaught Exception:', { error });
+    });
+
+    // Setup Express App
+    const app = express();
+    const PORT = process.env.APP_PORT || 3000;
+    app.use(express.json());
+
+    // Health check endpoint
+    app.get('/health', (req, res) => res.json({ status: 'ok', timestamp: new Date() }));
+
+    // --- 4. Register API routes ---
+    app.use('/api/notes', notesController);
+    app.use('/api/summary', summaryController);
+    app.use('/api/learning', learningRoutes);
+    app.use('/api/scheduler', schedulerRoutes);
+    app.use('/api/whatsapp', whatsappRoutes);
+    app.use('/api/oauth', oauthRoutes);
+    
+    // Add OAuth callback routes for direct access (without /api prefix)
+    app.use('/auth', oauthRoutes);
+    
+    logger.info('All API routes registered.');
+
+    // Start Server
+    app.listen(PORT, () => {
+        logger.info(`✅ Server running on http://localhost:${PORT}`);
+        console.log(`✅ Server running on http://localhost:${PORT}`);
+    });
+}
+
+main().catch(error => {
+    logger.error("Failed to start backend:", { error });
+    process.exit(1);
+});
+</file>
+
+<file path="backend/migrations/learning_tables.sql">
+-- Learning Database Tables for Secretary AI
+-- These tables enable the AI to learn from user interactions and adapt over time
+
+-- 1. User Lexicon Table - Stores user-specific keywords and their frequencies
+CREATE TABLE IF NOT EXISTS lexicon_user (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    word VARCHAR(100) NOT NULL,
+    count INTEGER NOT NULL DEFAULT 1,
+    category VARCHAR(50),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    
+    -- Ensure unique word per user
+    UNIQUE(user_id, word)
+);
+
+-- Index for fast lookups
+CREATE INDEX IF NOT EXISTS idx_lexicon_user_id ON lexicon_user(user_id);
+CREATE INDEX IF NOT EXISTS idx_lexicon_word ON lexicon_user(word);
+CREATE INDEX IF NOT EXISTS idx_lexicon_category ON lexicon_user(category);
+
+-- 2. Feedback Table - Stores user feedback on AI suggestions and clarifications
+CREATE TABLE IF NOT EXISTS feedback (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    note_id UUID REFERENCES notes(id) ON DELETE CASCADE,
+    feedback_type VARCHAR(50) NOT NULL, -- 'clarification_response', 'thumbs_up', 'thumbs_down', 'category_override'
+    original_suggestion JSONB, -- Store the original AI suggestion
+    user_response JSONB, -- Store the user's response/override
+    confidence_score DECIMAL(3,2), -- AI confidence when feedback was given
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    
+    -- Metadata for learning
+    context JSONB -- Additional context (tags, category, etc.)
+);
+
+-- Indexes for feedback analysis
+CREATE INDEX IF NOT EXISTS idx_feedback_user_id ON feedback(user_id);
+CREATE INDEX IF NOT EXISTS idx_feedback_type ON feedback(feedback_type);
+CREATE INDEX IF NOT EXISTS idx_feedback_created_at ON feedback(created_at);
+
+-- 3. Model Snapshot Table - Stores per-user ML model weights and parameters
+CREATE TABLE IF NOT EXISTS model_snapshot (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    model_type VARCHAR(50) NOT NULL, -- 'categorization', 'priority', 'tagging'
+    model_version VARCHAR(20) NOT NULL,
+    model_weights JSONB, -- Serialized model weights/parameters
+    training_metrics JSONB, -- Accuracy, precision, recall, etc.
+    training_data_count INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    is_active BOOLEAN DEFAULT true,
+    
+    -- Ensure one active model per user per type
+    UNIQUE(user_id, model_type, is_active) WHERE is_active = true
+);
+
+-- Indexes for model management
+CREATE INDEX IF NOT EXISTS idx_model_snapshot_user_id ON model_snapshot(user_id);
+CREATE INDEX IF NOT EXISTS idx_model_snapshot_type ON model_snapshot(model_type);
+CREATE INDEX IF NOT EXISTS idx_model_snapshot_active ON model_snapshot(is_active);
+
+-- 4. Learning Configuration Table - User-specific learning preferences and thresholds
+CREATE TABLE IF NOT EXISTS learning_config (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    clarifier_mode VARCHAR(20) DEFAULT 'light', -- 'silent', 'light', 'always'
+    confidence_threshold DECIMAL(3,2) DEFAULT 0.80, -- Threshold for asking clarifications
+    learning_enabled BOOLEAN DEFAULT true,
+    digest_time TIME DEFAULT '07:00:00', -- Daily digest time
+    digest_frequency VARCHAR(20) DEFAULT 'daily', -- 'daily', 'weekly', 'never'
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    
+    -- One config per user
+    UNIQUE(user_id)
+);
+
+-- 5. Learning Events Table - Tracks learning-related events for analytics
+CREATE TABLE IF NOT EXISTS learning_events (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    event_type VARCHAR(50) NOT NULL, -- 'model_trained', 'threshold_adjusted', 'lexicon_updated'
+    event_data JSONB, -- Event-specific data
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Indexes for learning analytics
+CREATE INDEX IF NOT EXISTS idx_learning_events_user_id ON learning_events(user_id);
+CREATE INDEX IF NOT EXISTS idx_learning_events_type ON learning_events(event_type);
+CREATE INDEX IF NOT EXISTS idx_learning_events_created_at ON learning_events(created_at);
+
+-- Helper function to update updated_at timestamp
+CREATE OR REPLACE FUNCTION update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = NOW();
+    RETURN NEW;
+END;
+$$ language 'plpgsql';
+
+-- Triggers for automatic updated_at updates
+CREATE TRIGGER update_lexicon_user_updated_at 
+    BEFORE UPDATE ON lexicon_user 
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_learning_config_updated_at 
+    BEFORE UPDATE ON learning_config 
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- Insert default learning config for existing users
+INSERT INTO learning_config (user_id, clarifier_mode, confidence_threshold, learning_enabled, digest_time, digest_frequency)
+SELECT id, 'light', 0.80, true, '07:00:00', 'daily'
+FROM users
+WHERE id NOT IN (SELECT user_id FROM learning_config);
+
+-- Comments for documentation
+COMMENT ON TABLE lexicon_user IS 'Stores user-specific keywords and their frequencies for personalized categorization';
+COMMENT ON TABLE feedback IS 'Stores user feedback on AI suggestions for model training';
+COMMENT ON TABLE model_snapshot IS 'Stores per-user ML model weights and parameters';
+COMMENT ON TABLE learning_config IS 'User-specific learning preferences and thresholds';
+COMMENT ON TABLE learning_events IS 'Tracks learning-related events for analytics and debugging';
+</file>
+
+<file path="backend/migrations/supabase_setup.sql">
+-- Supabase Setup for Secretary AI
+-- This migration creates all necessary tables for the complete system
+
+-- Enable UUID extension
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- 1. Users Table (if not exists)
+CREATE TABLE IF NOT EXISTS users (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    wa_id VARCHAR(50) UNIQUE,
+    link_code VARCHAR(10),
+    link_code_expires_at TIMESTAMP WITH TIME ZONE,
+    google_refresh_token TEXT,
+    ms_refresh_token TEXT,
+    timezone VARCHAR(50) DEFAULT 'America/Vancouver',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 2. Temp Users Table (for WhatsApp verification codes)
+CREATE TABLE IF NOT EXISTS temp_users (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    link_code VARCHAR(10) NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 3. OAuth Tokens Table (for Google/Microsoft integration)
+CREATE TABLE IF NOT EXISTS oauth_tokens (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider VARCHAR(20) NOT NULL, -- 'google', 'microsoft'
+    access_token TEXT,
+    refresh_token TEXT,
+    expires_at TIMESTAMP WITH TIME ZONE,
+    scope TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    
+    -- One token per user per provider
+    UNIQUE(user_id, provider)
+);
+
+-- 4. WhatsApp Messages Table (for message history)
+CREATE TABLE IF NOT EXISTS wa_messages (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    wa_id VARCHAR(50) NOT NULL,
+    direction VARCHAR(10) NOT NULL CHECK (direction IN ('inbound', 'outbound')),
+    text TEXT,
+    message_id VARCHAR(100),
+    media_url TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 5. Notes Table (if not exists)
+CREATE TABLE IF NOT EXISTS notes (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    category VARCHAR(50),
+    suggested_category VARCHAR(50),
+    priority VARCHAR(10) CHECK (priority IN ('LOW', 'MED', 'HIGH')),
+    due_date TIMESTAMP WITH TIME ZONE,
+    status VARCHAR(20) DEFAULT 'active' CHECK (status IN ('active', 'completed', 'archived')),
+    auto_tags TEXT[],
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    completed_at TIMESTAMP WITH TIME ZONE
+);
+
+-- 3. Learning Tables
+
+-- User Lexicon Table - Stores user-specific keywords and their frequencies
+CREATE TABLE IF NOT EXISTS lexicon_user (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    word VARCHAR(100) NOT NULL,
+    count INTEGER NOT NULL DEFAULT 1,
+    category VARCHAR(50),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    
+    -- Ensure unique word per user
+    UNIQUE(user_id, word)
+);
+
+-- Feedback Table - Stores user feedback on AI suggestions and clarifications
+CREATE TABLE IF NOT EXISTS feedback (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    note_id UUID REFERENCES notes(id) ON DELETE CASCADE,
+    feedback_type VARCHAR(50) NOT NULL, -- 'clarification_response', 'thumbs_up', 'thumbs_down', 'category_override'
+    original_suggestion JSONB, -- Store the original AI suggestion
+    user_response JSONB, -- Store the user's response/override
+    confidence_score DECIMAL(3,2), -- AI confidence when feedback was given
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    
+    -- Metadata for learning
+    context JSONB -- Additional context (tags, category, etc.)
+);
+
+-- Model Snapshot Table - Stores per-user ML model weights and parameters
+CREATE TABLE IF NOT EXISTS model_snapshot (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    model_type VARCHAR(50) NOT NULL, -- 'categorization', 'priority', 'tagging'
+    model_version VARCHAR(20) NOT NULL,
+    model_weights JSONB, -- Serialized model weights/parameters
+    training_metrics JSONB, -- Accuracy, precision, recall, etc.
+    training_data_count INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    is_active BOOLEAN DEFAULT true
+);
+
+-- Create partial unique index for active models
+CREATE UNIQUE INDEX IF NOT EXISTS idx_model_snapshot_active_unique 
+ON model_snapshot(user_id, model_type) 
+WHERE is_active = true;
+
+-- Learning Configuration Table - User-specific learning preferences and thresholds
+CREATE TABLE IF NOT EXISTS learning_config (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    clarifier_mode VARCHAR(20) DEFAULT 'light', -- 'silent', 'light', 'always'
+    confidence_threshold DECIMAL(3,2) DEFAULT 0.80, -- Threshold for asking clarifications
+    learning_enabled BOOLEAN DEFAULT true,
+    digest_time TIME DEFAULT '07:00:00', -- Daily digest time
+    digest_frequency VARCHAR(20) DEFAULT 'daily', -- 'daily', 'weekly', 'never'
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    
+    -- One config per user
+    UNIQUE(user_id)
+);
+
+-- Learning Events Table - Tracks learning-related events for analytics
+CREATE TABLE IF NOT EXISTS learning_events (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    event_type VARCHAR(50) NOT NULL, -- 'model_trained', 'threshold_adjusted', 'lexicon_updated'
+    event_data JSONB, -- Event-specific data
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Indexes for Performance
+
+-- Notes indexes
+CREATE INDEX IF NOT EXISTS idx_notes_user_id ON notes(user_id);
+CREATE INDEX IF NOT EXISTS idx_notes_status ON notes(status);
+CREATE INDEX IF NOT EXISTS idx_notes_category ON notes(category);
+CREATE INDEX IF NOT EXISTS idx_notes_created_at ON notes(created_at);
+CREATE INDEX IF NOT EXISTS idx_notes_due_date ON notes(due_date);
+
+-- Users indexes
+CREATE INDEX IF NOT EXISTS idx_users_wa_id ON users(wa_id);
+CREATE INDEX IF NOT EXISTS idx_users_link_code ON users(link_code);
+
+-- Learning indexes
+CREATE INDEX IF NOT EXISTS idx_lexicon_user_id ON lexicon_user(user_id);
+CREATE INDEX IF NOT EXISTS idx_lexicon_word ON lexicon_user(word);
+CREATE INDEX IF NOT EXISTS idx_lexicon_category ON lexicon_user(category);
+
+CREATE INDEX IF NOT EXISTS idx_feedback_user_id ON feedback(user_id);
+CREATE INDEX IF NOT EXISTS idx_feedback_type ON feedback(feedback_type);
+CREATE INDEX IF NOT EXISTS idx_feedback_created_at ON feedback(created_at);
+
+CREATE INDEX IF NOT EXISTS idx_model_snapshot_user_id ON model_snapshot(user_id);
+CREATE INDEX IF NOT EXISTS idx_model_snapshot_type ON model_snapshot(model_type);
+CREATE INDEX IF NOT EXISTS idx_model_snapshot_active ON model_snapshot(is_active);
+
+CREATE INDEX IF NOT EXISTS idx_learning_events_user_id ON learning_events(user_id);
+CREATE INDEX IF NOT EXISTS idx_learning_events_type ON learning_events(event_type);
+CREATE INDEX IF NOT EXISTS idx_learning_events_created_at ON learning_events(created_at);
+
+-- Helper function to update updated_at timestamp
+CREATE OR REPLACE FUNCTION update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = NOW();
+    RETURN NEW;
+END;
+$$ language 'plpgsql';
+
+-- Triggers for automatic updated_at updates
+DROP TRIGGER IF EXISTS update_users_updated_at ON users;
+CREATE TRIGGER update_users_updated_at 
+    BEFORE UPDATE ON users 
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+DROP TRIGGER IF EXISTS update_notes_updated_at ON notes;
+CREATE TRIGGER update_notes_updated_at 
+    BEFORE UPDATE ON notes 
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+DROP TRIGGER IF EXISTS update_lexicon_user_updated_at ON lexicon_user;
+CREATE TRIGGER update_lexicon_user_updated_at 
+    BEFORE UPDATE ON lexicon_user 
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+DROP TRIGGER IF EXISTS update_learning_config_updated_at ON learning_config;
+CREATE TRIGGER update_learning_config_updated_at 
+    BEFORE UPDATE ON learning_config 
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- Insert default learning config for existing users
+INSERT INTO learning_config (user_id, clarifier_mode, confidence_threshold, learning_enabled, digest_time, digest_frequency)
+SELECT id, 'light', 0.80, true, '07:00:00', 'daily'
+FROM users
+WHERE id NOT IN (SELECT user_id FROM learning_config);
+
+-- Row Level Security (RLS) for Supabase
+-- Enable RLS on all tables
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE notes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE lexicon_user ENABLE ROW LEVEL SECURITY;
+ALTER TABLE feedback ENABLE ROW LEVEL SECURITY;
+ALTER TABLE model_snapshot ENABLE ROW LEVEL SECURITY;
+ALTER TABLE learning_config ENABLE ROW LEVEL SECURITY;
+ALTER TABLE learning_events ENABLE ROW LEVEL SECURITY;
+
+-- Create policies (you can customize these based on your auth setup)
+-- For now, we'll allow all operations (you can add auth later)
+
+-- Users can only access their own data
+CREATE POLICY "Users can view own data" ON users FOR ALL USING (true);
+CREATE POLICY "Users can view own notes" ON notes FOR ALL USING (true);
+CREATE POLICY "Users can view own lexicon" ON lexicon_user FOR ALL USING (true);
+CREATE POLICY "Users can view own feedback" ON feedback FOR ALL USING (true);
+CREATE POLICY "Users can view own models" ON model_snapshot FOR ALL USING (true);
+CREATE POLICY "Users can view own config" ON learning_config FOR ALL USING (true);
+CREATE POLICY "Users can view own events" ON learning_events FOR ALL USING (true);
+
+-- Comments for documentation
+COMMENT ON TABLE users IS 'Stores user accounts and OAuth tokens';
+COMMENT ON TABLE notes IS 'Stores user notes with AI categorization and tags';
+COMMENT ON TABLE lexicon_user IS 'Stores user-specific keywords and their frequencies for personalized categorization';
+COMMENT ON TABLE feedback IS 'Stores user feedback on AI suggestions for model training';
+COMMENT ON TABLE model_snapshot IS 'Stores per-user ML model weights and parameters';
+COMMENT ON TABLE learning_config IS 'User-specific learning preferences and thresholds';
+COMMENT ON TABLE learning_events IS 'Tracks learning-related events for analytics and debugging';
+</file>
+
+<file path="backend/routes/oauth.ts">
+import express from 'express';
+import { container } from 'tsyringe';
+import { GoogleCalendarService } from '../services/google.js';
+import { MicrosoftGraphService } from '../services/microsoft.js';
+import { LinkingService } from '../services/linking.js';
+import { logBusiness, logError } from '../utils/logger.js';
+
+const router = express.Router();
+
+// LAZY GETTERS: Define functions to resolve services on demand.
+const getGoogleService = () => container.resolve(GoogleCalendarService);
+const getMicrosoftService = () => container.resolve(MicrosoftGraphService);
+const getLinkingService = () => container.resolve(LinkingService);
+
+/**
+ * Generate Google OAuth URL
+ * @route GET /api/oauth/google/auth
+ * @param {string} userId - User ID to associate with the OAuth flow
+ */
+router.get('/google/auth', async (req, res) => {
+  try {
+    const linkingService = getLinkingService();
+    const googleService = getGoogleService();
+    const { userId } = req.query;
+    
+    if (!userId || typeof userId !== 'string') {
+      return res.status(400).json({ 
+        error: 'userId is required as a query parameter' 
+      });
+    }
+
+    // Verify user exists
+    const user = await linkingService.getUserById(userId);
+    if (!user) {
+      return res.status(404).json({ 
+        error: 'User not found' 
+      });
+    }
+
+    const authUrl = googleService.generateAuthUrl(userId);
+    
+    logBusiness('google_oauth_url_generated', userId);
+    
+    res.json({ 
+      authUrl,
+      userId 
+    });
+  } catch (error) {
+    logError('Failed to generate Google OAuth URL', error as Error, {
+      userId: req.query.userId,
+    });
+    res.status(500).json({ 
+      error: 'Failed to generate OAuth URL' 
+    });
+  }
+});
+
+/**
+ * Handle Google OAuth callback
+ * @route GET /api/oauth/google/callback
+ * @param {string} code - Authorization code from Google
+ * @param {string} state - User ID passed as state
+ */
+router.get('/google/callback', async (req, res) => {
+  try {
+    const linkingService = getLinkingService();
+    const googleService = getGoogleService();
+    const { code, state: userId } = req.query;
+    
+    if (!code || !userId || typeof code !== 'string' || typeof userId !== 'string') {
+      return res.status(400).json({ 
+        error: 'code and state (userId) are required' 
+      });
+    }
+
+    // Verify user exists
+    const user = await linkingService.getUserById(userId);
+    if (!user) {
+      return res.status(404).json({ 
+        error: 'User not found' 
+      });
+    }
+
+    await googleService.exchangeCodeForTokens(code, userId);
+    
+    logBusiness('google_oauth_callback_success', userId);
+    
+    // Redirect to success page or return success response
+    res.json({ 
+      success: true,
+      message: 'Google Calendar connected successfully',
+      userId 
+    });
+  } catch (error) {
+    logError('Failed to handle Google OAuth callback', error as Error, {
+      userId: req.query.state,
+      code: req.query.code ? (req.query.code as string).substring(0, 10) + '...' : undefined,
+    });
+    res.status(500).json({ 
+      error: 'Failed to complete OAuth flow' 
+    });
+  }
+});
+
+/**
+ * Generate Microsoft OAuth URL
+ * @route GET /api/oauth/microsoft/auth
+ * @param {string} userId - User ID to associate with the OAuth flow
+ */
+router.get('/microsoft/auth', async (req, res) => {
+  try {
+    const linkingService = getLinkingService();
+    const microsoftService = getMicrosoftService();
+    const { userId } = req.query;
+    
+    if (!userId || typeof userId !== 'string') {
+      return res.status(400).json({ 
+        error: 'userId is required as a query parameter' 
+      });
+    }
+
+    // Verify user exists
+    const user = await linkingService.getUserById(userId);
+    if (!user) {
+      return res.status(404).json({ 
+        error: 'User not found' 
+      });
+    }
+
+    const authUrl = microsoftService.generateAuthUrl(userId);
+    
+    logBusiness('microsoft_oauth_url_generated', userId);
+    
+    res.json({ 
+      authUrl,
+      userId 
+    });
+  } catch (error) {
+    logError('Failed to generate Microsoft OAuth URL', error as Error, {
+      userId: req.query.userId,
+    });
+    res.status(500).json({ 
+      error: 'Failed to generate OAuth URL' 
+    });
+  }
+});
+
+/**
+ * Handle Microsoft OAuth callback
+ * @route GET /api/oauth/microsoft/callback
+ * @param {string} code - Authorization code from Microsoft
+ * @param {string} state - User ID passed as state
+ */
+router.get('/microsoft/callback', async (req, res) => {
+  try {
+    const linkingService = getLinkingService();
+    const microsoftService = getMicrosoftService();
+    const { code, state: userId } = req.query;
+    
+    if (!code || !userId || typeof code !== 'string' || typeof userId !== 'string') {
+      return res.status(400).json({ 
+        error: 'code and state (userId) are required' 
+      });
+    }
+
+    // Verify user exists
+    const user = await linkingService.getUserById(userId);
+    if (!user) {
+      return res.status(404).json({ 
+        error: 'User not found' 
+      });
+    }
+
+    await microsoftService.exchangeCodeForTokens(code, userId);
+    
+    logBusiness('microsoft_oauth_callback_success', userId);
+    
+    // Redirect to success page or return success response
+    res.json({ 
+      success: true,
+      message: 'Microsoft OneDrive connected successfully',
+      userId 
+    });
+  } catch (error) {
+    logError('Failed to handle Microsoft OAuth callback', error as Error, {
+      userId: req.query.state,
+      code: req.query.code ? (req.query.code as string).substring(0, 10) + '...' : undefined,
+    });
+    res.status(500).json({ 
+      error: 'Failed to complete OAuth flow' 
+    });
+  }
+});
+
+/**
+ * Check OAuth connection status for a user
+ * @route GET /api/oauth/status/:userId
+ */
+router.get('/status/:userId', async (req, res) => {
+  try {
+    const linkingService = getLinkingService();
+    const { userId } = req.params;
+    
+    // Verify user exists
+    const user = await linkingService.getUserById(userId);
+    if (!user) {
+      return res.status(404).json({ 
+        error: 'User not found' 
+      });
+    }
+
+    const googleService = getGoogleService();
+    const microsoftService = getMicrosoftService();
+    const [googleConnected, microsoftConnected] = await Promise.all([
+      googleService.hasValidTokens(userId),
+      microsoftService.hasValidTokens(userId)
+    ]);
+    
+    res.json({
+      userId,
+      googleConnected,
+      microsoftConnected
+    });
+  } catch (error) {
+    logError('Failed to check OAuth status', error as Error, {
+      userId: req.params.userId,
+    });
+    res.status(500).json({ 
+      error: 'Failed to check OAuth status' 
+    });
+  }
+});
+
+/**
+ * Revoke OAuth connections for a user
+ * @route DELETE /api/oauth/revoke/:userId
+ * @param {string} provider - OAuth provider ('google' or 'microsoft')
+ */
+router.delete('/revoke/:userId', async (req, res) => {
+  try {
+    const linkingService = getLinkingService();
+    const { userId } = req.params;
+    const { provider } = req.query;
+    
+    if (!provider || typeof provider !== 'string' || !['google', 'microsoft'].includes(provider)) {
+      return res.status(400).json({ 
+        error: 'provider must be "google" or "microsoft"' 
+      });
+    }
+
+    // Verify user exists
+    const user = await linkingService.getUserById(userId);
+    if (!user) {
+      return res.status(404).json({ 
+        error: 'User not found' 
+      });
+    }
+
+    const googleService = getGoogleService();
+    const microsoftService = getMicrosoftService();
+    if (provider === 'google') {
+      await googleService.revokeTokens(userId);
+    } else if (provider === 'microsoft') {
+      await microsoftService.revokeTokens(userId);
+    }
+    
+    logBusiness('oauth_tokens_revoked', userId, { provider });
+    
+    res.json({ 
+      success: true,
+      message: `${provider} connection revoked successfully`,
+      userId 
+    });
+  } catch (error) {
+    logError('Failed to revoke OAuth tokens', error as Error, {
+      userId: req.params.userId,
+      provider: req.query.provider,
+    });
+    res.status(500).json({ 
+      error: 'Failed to revoke OAuth connection' 
+    });
+  }
+});
+
+export default router;
+</file>
+
+<file path="chrome-extension/src/js/popup.js">
+console.log('Popup JS loaded');
+/**
+ * Secretary AI Chrome Extension - Modern Popup Script
+ * Handles WhatsApp verification and OAuth connect in the new glassmorphism popup UI.
+ */
+
+import '../css/main.css';
+
+// --- DOM Element References ---
+let waInput, waVerifyBtn, codeWrap, waCodeInput, waConfirmBtn, authStatus, iti;
+let googleBtn, msBtn;
+
+// --- Initialization ---
+document.addEventListener('DOMContentLoaded', () => {
+  waitForIntlTelInput(initialize);
+});
+
+function waitForIntlTelInput(cb) {
+  if (typeof window.intlTelInput === "function") {
+    cb();
+  } else {
+    setTimeout(() => waitForIntlTelInput(cb), 50);
+  }
+}
+
+async function initialize() {
+  console.log('Initializing popup...');
+  mapDOMElements();
+  initializeWhatsAppInput();
+  addEventListeners();
+  await checkAuthentication();
+  console.log('Popup initialization complete');
+}
+
+// Map only the elements present in the new UI
+function mapDOMElements() {
+  console.log('Mapping DOM elements...');
+  googleBtn = document.getElementById('google-btn');
+  msBtn = document.getElementById('ms-btn');
+  waInput = document.getElementById('wa-input');
+  waVerifyBtn = document.getElementById('wa-verify-btn');
+  codeWrap = document.getElementById('code-wrap');
+  waCodeInput = document.getElementById('wa-code');
+  waConfirmBtn = document.getElementById('wa-confirm-btn');
+  authStatus = document.getElementById('auth-status');
+  
+  console.log('Found elements:', {
+    googleBtn: !!googleBtn,
+    msBtn: !!msBtn,
+    waInput: !!waInput,
+    waVerifyBtn: !!waVerifyBtn,
+    codeWrap: !!codeWrap,
+    waCodeInput: !!waCodeInput,
+    waConfirmBtn: !!waConfirmBtn,
+    authStatus: !!authStatus
+  });
+}
+
+// Initialize intl-tel-input for WhatsApp phone input
+function initializeWhatsAppInput() {
+  iti = window.intlTelInput(waInput, {
+    initialCountry: "auto",
+    geoIpLookup: function(callback) {
+      fetch('https://ipinfo.io/json', { headers: {} })
+        .then(res => res.json())
+        .then(data => callback(data.country))
+        .catch(() => callback('us'));
+    },
+    utilsScript: "lib/utils.js",
+  });
+}
+
+// Add event listeners for OAuth and WhatsApp actions
+function addEventListeners() {
+  googleBtn.addEventListener('click', () => handleOAuthConnect('google'));
+  msBtn.addEventListener('click', () => handleOAuthConnect('microsoft'));
+  waVerifyBtn.addEventListener('click', handleWhatsAppSubmit);
+  waConfirmBtn.addEventListener('click', handleVerificationSubmit);
+}
+
+// Check if user is already authenticated (WhatsApp)
+async function checkAuthentication() {
+  const { userId, whatsAppNumber, connectedServices } = await chrome.storage.local.get(['userId', 'whatsAppNumber', 'connectedServices']);
+  if (userId && whatsAppNumber) {
+    updateAuthStatus(`Connected as ${whatsAppNumber}`, 'success');
+    waInput.value = whatsAppNumber;
+    waVerifyBtn.textContent = "Connected";
+    waVerifyBtn.classList.add('success');
+    waVerifyBtn.disabled = true;
+    iti.setNumber(whatsAppNumber);
+    
+    // Show connected services status
+    if (connectedServices) {
+      showConnectedServices(connectedServices);
+    }
+  }
+}
+
+// Handle OAuth connect for Google/Microsoft
+async function handleOAuthConnect(service) {
+  const { userId } = await chrome.storage.local.get('userId');
+  if (!userId) {
+    updateAuthStatus('Please verify your WhatsApp number first to link services.', 'error', true);
+    return;
+  }
+  
+  updateAuthStatus(`Connecting to ${service}...`, 'info');
+  
+  try {
+    const API_BASE_URL = 'http://localhost:3000';
+    const response = await fetch(`${API_BASE_URL}/api/oauth/${service}/auth?userId=${userId}`);
+    
+    if (!response.ok) {
+      throw new Error(`Failed to get ${service} auth URL`);
+    }
+    
+    const data = await response.json();
+    const authUrl = data.authUrl;
+    
+    if (!authUrl) {
+      throw new Error(`No auth URL received from ${service}`);
+    }
+    
+    // Open the actual OAuth provider page
+    window.open(authUrl, '_blank');
+    
+    updateAuthStatus(`Redirecting to ${service}...`, 'info');
+  } catch (error) {
+    console.error(`OAuth ${service} error:`, error);
+    updateAuthStatus(`Failed to connect to ${service}. Please try again.`, 'error', true);
+  }
+}
+
+// Show connected services status
+function showConnectedServices(services) {
+  const statusRow = document.getElementById('status-row');
+  if (!statusRow) return;
+  
+  statusRow.innerHTML = '';
+  statusRow.classList.remove('hidden');
+  
+  services.forEach(service => {
+    const serviceSpan = document.createElement('span');
+    serviceSpan.className = 'flex items-center gap-1 text-sm text-white/80';
+    serviceSpan.innerHTML = `
+      <svg class="h-4 w-4 text-green-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none"/>
+        <path d='M16 8l-5.333 5.333L8 12' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      ${service.charAt(0).toUpperCase() + service.slice(1)}
+    `;
+    statusRow.appendChild(serviceSpan);
+  });
+}
+
+// Handle WhatsApp verification code request
+async function handleWhatsAppSubmit() {
+  if (!iti.isValidNumber()) {
+    updateAuthStatus('Please enter a valid phone number.', 'error');
+    return;
+  }
+  const whatsappNumber = iti.getNumber(); // E.164 format
+  updateAuthStatus('Generating verification code...', 'info');
+  waVerifyBtn.disabled = true;
+
+  try {
+    // Send verification code to WhatsApp (generates code and sends in one step)
+    updateAuthStatus('Sending code to your WhatsApp...', 'info');
+    const sendRes = await fetch(`http://localhost:3000/api/whatsapp/send-verification`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ waId: whatsappNumber })
+    });
+    if (!sendRes.ok) throw new Error('Failed to send verification message.');
+    
+    const { code, tempUserId } = await sendRes.json();
+
+    // Store code and number for verification step
+    await chrome.storage.local.set({ verificationCode: code, tempUserId, numberToVerify: whatsappNumber });
+
+    // Show the code input field
+    codeWrap.style.display = 'block';
+    codeWrap.classList.remove('hidden');
+    updateAuthStatus('Code sent! Please enter it below.', 'success');
+  } catch (error) {
+    updateAuthStatus(error.message, 'error');
+    waVerifyBtn.disabled = false;
+  }
+}
+
+// Handle WhatsApp code verification
+async function handleVerificationSubmit() {
+  const enteredCode = waCodeInput.value.trim();
+  const { verificationCode, numberToVerify } = await chrome.storage.local.get(['verificationCode', 'numberToVerify']);
+
+  if (enteredCode !== verificationCode) {
+    updateAuthStatus('Invalid code. Please try again.', 'error');
+    return;
+  }
+
+  updateAuthStatus('Verifying your number...', 'info');
+
+  try {
+    const verifyRes = await fetch(`http://localhost:3000/api/whatsapp/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: enteredCode, waId: numberToVerify })
+    });
+    if (!verifyRes.ok) {
+      const errData = await verifyRes.json();
+      throw new Error(errData.error || 'Verification failed.');
+    }
+    const { userId } = await verifyRes.json();
+    await chrome.storage.local.set({ userId, whatsAppNumber: numberToVerify });
+    await chrome.storage.local.remove(['verificationCode', 'tempUserId', 'numberToVerify']);
+    updateAuthStatus('Verification successful! You can now connect services.', 'success');
+    codeWrap.style.display = 'none';
+    codeWrap.classList.add('hidden');
+    waVerifyBtn.textContent = "Connected";
+    waVerifyBtn.classList.add('success');
+    waVerifyBtn.disabled = true;
+  } catch (error) {
+    updateAuthStatus(error.message, 'error');
+  }
+}
+
+// Update the status message for user feedback
+function updateAuthStatus(message, type = 'info', autoHide = false) {
+  authStatus.textContent = message;
+  authStatus.className = `status status-${type}`;
+  
+  // Auto-hide error messages after 5 seconds
+  if (autoHide && type === 'error') {
+    setTimeout(() => {
+      authStatus.textContent = '';
+      authStatus.className = 'status';
+    }, 5000);
+  }
+}
+</file>
+
+</files>

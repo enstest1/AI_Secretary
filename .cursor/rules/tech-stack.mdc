@@ -1,0 +1,584 @@
+# Technology Stack Overview
+
+This document provides a comprehensive overview of the core technologies, libraries, and frameworks used in the Secretary AI project. Understanding this tech stack is essential for generating correct and compatible code.
+
+## 🏗️ Architecture Overview
+
+Secretary AI is a **WhatsApp-centric personal assistant** built with a modern, scalable architecture:
+
+```
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│   WhatsApp      │    │   Secretary AI  │    │   Chrome        │
+│   Business API  │◄──►│   Backend       │◄──►│   Extension     │
+│                 │    │   (Node.js/TS)  │    │   (Vanilla JS)  │
+└─────────────────┘    └─────────────────┘    └─────────────────┘
+                              │
+                    ┌─────────┼─────────┐
+                    │         │         │
+            ┌───────▼───┐ ┌───▼───┐ ┌───▼────┐
+            │ Google    │ │ MS    │ │ mem0   │
+            │ Calendar  │ │ Graph │ │ Memory │
+            │    API    │ │  API  │ │Backend │
+            └───────────┘ └───────┘ └────────┘
+```
+
+## 🖥️ Backend Technology Stack
+
+### **Core Runtime & Language**
+- **Node.js 20+**: JavaScript runtime with ESM modules
+- **TypeScript 5.3+**: Strongly-typed JavaScript with strict mode
+- **pnpm 8+**: Fast, disk space efficient package manager
+
+### **Web Framework & Middleware**
+```typescript
+// Core Express setup
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+
+const app = express();
+app.use(helmet()); // Security headers
+app.use(cors());   // Cross-origin requests
+```
+
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| **Express.js** | 4.18+ | HTTP server and routing |
+| **Helmet** | 7.1+ | Security middleware (CSP, headers) |
+| **CORS** | 2.8+ | Cross-origin resource sharing |
+
+### **Database & ORM**
+```typescript
+// Kysely ORM with PostgreSQL
+import { Kysely, PostgresDialect } from 'kysely';
+import { Pool } from 'pg';
+
+const db = new Kysely<Database>({
+  dialect: new PostgresDialect({
+    pool: new Pool({ connectionString: DATABASE_URL })
+  })
+});
+```
+
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| **PostgreSQL** | 15+ | Primary relational database |
+| **Kysely** | 0.27+ | Type-safe SQL query builder |
+| **pg** | 8.11+ | PostgreSQL client for Node.js |
+| **Redis** | 7+ | Caching and session storage |
+| **ioredis** | 5.3+ | Redis client with clustering support |
+
+### **Authentication & External APIs**
+
+#### **WhatsApp Business Cloud API**
+```typescript
+// WhatsApp Business API integration
+import { WhatsAppAPI } from 'whatsapp-api-js';
+import { Text, Image, Interactive } from 'whatsapp-api-js/messages';
+
+const whatsApp = new WhatsAppAPI({
+  token: WHATSAPP_TOKEN,
+  appSecret: WHATSAPP_APP_SECRET,
+  webhookVerifyToken: WHATSAPP_VERIFY_TOKEN
+});
+```
+
+#### **Google APIs**
+```typescript
+// Google Calendar integration
+import { google } from 'googleapis';
+import { OAuth2Client } from 'google-auth-library';
+
+const oauth2Client = new google.auth.OAuth2(
+  GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET,
+  REDIRECT_URL
+);
+```
+
+#### **Microsoft Graph API**
+```typescript
+// Microsoft OneDrive integration
+import { Client } from '@microsoft/microsoft-graph-client';
+import { ConfidentialClientApplication } from '@azure/msal-node';
+
+const msalClient = new ConfidentialClientApplication({
+  auth: {
+    clientId: MS_CLIENT_ID,
+    clientSecret: MS_CLIENT_SECRET,
+    authority: 'https://login.microsoftonline.com/common'
+  }
+});
+```
+
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| **whatsapp-api-js** | Latest | WhatsApp Business API wrapper |
+| **googleapis** | 126+ | Google Calendar API client |
+| **google-auth-library** | 9.4+ | Google OAuth 2.0 authentication |
+| **@microsoft/microsoft-graph-client** | 3.0+ | Microsoft Graph API client |
+| **@azure/msal-node** | 2.6+ | Microsoft Authentication Library |
+
+### **AI & Memory**
+```typescript
+// OpenRouter for AI responses
+const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+  method: 'POST',
+  headers: {
+    'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
+    'Content-Type': 'application/json'
+  },
+  body: JSON.stringify({
+    model: 'anthropic/claude-3.5-sonnet',
+    messages: [{ role: 'user', content: userMessage }],
+    tools: [smartNoteManagerTool]
+  })
+});
+
+// mem0 for long-term memory
+const memoryResponse = await fetch(`${MEMORY_API_URL}/add`, {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${MEMORY_PASSWORD}`
+  },
+  body: JSON.stringify({
+    text: memoryText,
+    user_id: userId,
+    agent_id: 'secretary'
+  })
+});
+```
+
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| **OpenRouter** | API v1 | AI model access (Claude, GPT) |
+| **mem0** | Latest | Long-term memory backend |
+| **node-fetch** | 3.3+ | HTTP client for external APIs |
+
+### **Dependency Injection & Architecture**
+```typescript
+// tsyringe for dependency injection
+import { container, singleton } from 'tsyringe';
+
+@singleton()
+export class NotesService {
+  constructor(private memoryService: MemoryService) {}
+}
+
+// Service registration
+container.registerInstance(WhatsAppService, new WhatsAppService(token));
+```
+
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| **tsyringe** | 4.8+ | Dependency injection container |
+| **reflect-metadata** | Latest | Metadata reflection for decorators |
+
+### **Validation & Utilities**
+```typescript
+// Zod for schema validation
+import { z } from 'zod';
+
+const configSchema = z.object({
+  APP_PORT: z.string().transform(Number),
+  POSTGRES_URL: z.string().min(1),
+  WHATSAPP_TOKEN: z.string().min(1)
+});
+
+// UUID generation
+import { v4 as uuidv4 } from 'uuid';
+const runId = uuidv4();
+
+// Cron scheduling
+import * as cron from 'node-cron';
+cron.schedule('30 7 * * *', sendDailySummaries);
+```
+
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| **zod** | 3.22+ | Schema validation and type inference |
+| **uuid** | 9.0+ | UUID generation |
+| **node-cron** | 3.0+ | Task scheduling and cron jobs |
+
+### **Logging & Monitoring**
+```typescript
+// Winston for structured logging
+import winston from 'winston';
+import DailyRotateFile from 'winston-daily-rotate-file';
+
+const logger = winston.createLogger({
+  level: 'info',
+  format: winston.format.combine(
+    winston.format.timestamp(),
+    winston.format.json()
+  ),
+  transports: [
+    new winston.transports.Console(),
+    new DailyRotateFile({
+      filename: 'logs/application-%DATE%.log',
+      datePattern: 'YYYY-MM-DD',
+      maxFiles: '14d'
+    })
+  ]
+});
+```
+
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| **winston** | 3.11+ | Structured logging framework |
+| **winston-daily-rotate-file** | 4.7+ | Log rotation and archival |
+
+## 🔧 Development & Build Tools
+
+### **TypeScript Configuration**
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "node",
+    "strict": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "skipLibCheck": true
+  }
+}
+```
+
+### **Testing Framework**
+```typescript
+// Vitest for testing
+import { describe, it, expect, beforeEach } from 'vitest';
+
+describe('NotesService', () => {
+  let notesService: NotesService;
+  
+  beforeEach(() => {
+    notesService = container.resolve(NotesService);
+  });
+
+  it('should create a note with default priority', async () => {
+    const note = await notesService.addNote(userId, 'Test note');
+    expect(note.priority).toBe('MED');
+  });
+});
+```
+
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| **Vitest** | 1.1+ | Fast unit testing framework |
+| **@vitest/coverage-v8** | 1.1+ | Code coverage reporting |
+| **tsx** | 4.6+ | TypeScript execution and watching |
+
+### **Code Quality & Linting**
+```json
+// ESLint configuration
+{
+  "extends": [
+    "eslint:recommended",
+    "@typescript-eslint/recommended"
+  ],
+  "rules": {
+    "@typescript-eslint/no-unused-vars": "error",
+    "prefer-const": "error",
+    "no-var": "error"
+  }
+}
+```
+
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| **ESLint** | 8.56+ | JavaScript/TypeScript linting |
+| **@typescript-eslint** | 6.15+ | TypeScript-specific ESLint rules |
+| **Prettier** | 3.1+ | Code formatting |
+
+## 🌐 Frontend Technology Stack
+
+### **Chrome Extension**
+```javascript
+// Manifest V3 Chrome Extension
+{
+  "manifest_version": 3,
+  "name": "Secretary AI",
+  "permissions": ["storage", "activeTab"],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
+
+// Popup interaction
+async function generateLinkCode() {
+  const response = await fetch(`${API_BASE_URL}/api/link-code`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }
+  });
+  const data = await response.json();
+  // Update UI
+}
+```
+
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| **Chrome Extension API** | Manifest V3 | Browser extension framework |
+| **Vanilla JavaScript** | ES2022 | Extension logic and UI interaction |
+| **Chrome Storage API** | Latest | Local data persistence |
+| **Fetch API** | Native | HTTP requests to backend |
+
+### **Web Standards**
+- **HTML5**: Semantic markup for extension popup
+- **CSS3**: Styling with modern features (flexbox, grid)
+- **ES2022**: Modern JavaScript features
+- **Web Components**: For reusable UI elements
+
+## 🛠️ Infrastructure & DevOps
+
+### **Containerization**
+```yaml
+# docker-compose.yml
+version: '3.8'
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: secretary
+    ports:
+      - "5432:5432"
+  
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+```
+
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| **Docker** | Latest | Containerization platform |
+| **Docker Compose** | V2 | Multi-container orchestration |
+| **PostgreSQL** | 15-alpine | Database container |
+| **Redis** | 7-alpine | Cache container |
+
+### **CI/CD Pipeline**
+```yaml
+# GitHub Actions workflow
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: pnpm install
+      - run: pnpm lint
+      - run: pnpm test:coverage
+```
+
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| **GitHub Actions** | Latest | CI/CD automation |
+| **Node.js** | 20+ | Runtime for CI environment |
+| **Ubuntu** | Latest | CI runner environment |
+
+## 📊 Data Storage & Management
+
+### **Database Schema Design**
+```sql
+-- PostgreSQL with extensions
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- Core tables
+CREATE TABLE users (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  wa_id VARCHAR(20) UNIQUE NOT NULL,
+  timezone VARCHAR(50) DEFAULT 'America/Vancouver',
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE notes (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID NOT NULL REFERENCES users(id),
+  text TEXT NOT NULL,
+  priority VARCHAR(10) DEFAULT 'MED',
+  status VARCHAR(20) DEFAULT 'active',
+  auto_tags TEXT[],
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Full-text search index
+CREATE INDEX notes_text_trgm ON notes USING GIN (text gin_trgm_ops);
+```
+
+### **Data Flow Architecture**
+1. **Input**: WhatsApp messages, Extension API calls
+2. **Processing**: TypeScript services with business logic
+3. **Storage**: PostgreSQL for structured data, Redis for cache
+4. **Memory**: mem0 for long-term conversation context
+5. **Output**: WhatsApp responses, Extension UI updates
+
+## 🔐 Security & Authentication
+
+### **OAuth 2.0 Flows**
+```typescript
+// Google OAuth implementation
+const authUrl = oauth2Client.generateAuthUrl({
+  access_type: 'offline',
+  scope: ['https://www.googleapis.com/auth/calendar'],
+  prompt: 'consent'
+});
+
+// Microsoft OAuth implementation
+const tokenRequest = {
+  code: authorizationCode,
+  scopes: ['https://graph.microsoft.com/Files.ReadWrite'],
+  redirectUri: REDIRECT_URL
+};
+```
+
+### **Security Middleware**
+```typescript
+// Helmet security configuration
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      scriptSrc: ["'self'"]
+    }
+  }
+}));
+
+// CORS configuration
+app.use(cors({
+  origin: ['https://secretary.ai', 'chrome-extension://*'],
+  credentials: true
+}));
+```
+
+## 🚀 Performance & Optimization
+
+### **Retry & Error Handling**
+```typescript
+// Exponential backoff retry logic
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  options: RetryOptions = {}
+): Promise<T> {
+  const { maxAttempts = 3, baseDelay = 500 } = options;
+  
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (attempt === maxAttempts || !isTransientError(error)) {
+        throw error;
+      }
+      
+      const delay = baseDelay * Math.pow(2, attempt - 1);
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+}
+```
+
+### **Caching Strategy**
+- **Redis**: Session storage, temporary data
+- **In-Memory**: Configuration, frequently accessed data
+- **Database**: Connection pooling, prepared statements
+
+## 🔄 Integration Patterns
+
+### **External Service Integration**
+1. **WhatsApp Business API**: Webhook-based message handling
+2. **Google Calendar**: OAuth + REST API for event management
+3. **Microsoft Graph**: OAuth + REST API for file operations
+4. **OpenRouter**: HTTP API for AI model access
+5. **mem0**: HTTP API for memory storage and retrieval
+
+### **Data Synchronization**
+- **Real-time**: WhatsApp webhooks trigger immediate processing
+- **Scheduled**: Daily summaries via cron jobs
+- **On-demand**: Extension API calls for user actions
+
+## 📈 Monitoring & Observability
+
+### **Logging Strategy**
+```typescript
+// Structured business event logging
+logBusiness('note_added', userId, {
+  noteId: note.id,
+  category: note.category,
+  priority: note.priority
+});
+
+// Error logging with context
+logError('Failed to send WhatsApp message', error, {
+  waId,
+  messageLength: text.length
+});
+```
+
+### **Health Checks**
+```typescript
+// Health check endpoint
+app.get('/health', async (req, res) => {
+  const health = {
+    status: 'healthy',
+    services: {
+      database: await checkDatabase(),
+      redis: await checkRedis(),
+      scheduler: checkScheduler()
+    }
+  };
+  res.json(health);
+});
+```
+
+This comprehensive tech stack provides a robust, scalable, and maintainable foundation for the Secretary AI project, leveraging modern technologies and best practices for enterprise-grade applications.
+
+
+
+
+You are an EXPERT software developer
+
+Write concise, efficient code. ALWAYS COMMENT YOUR CODE. NEVER ERASE OLD COMMENTS IF THEY ARE STILL USEFUL
+
+# IMPORTANT GUIDELINES
+
+## COMMENTING: 
+- Use clear and concise language
+- Avoid stating the obvious (e.g., don't just restate what the code does)
+- Focus on the "why" and "how" rather than just the "what"
+- Use single-line comments for brief explanations
+- Use multi-line comments for longer explanations or function/class descriptions
+- Ensure comments are JSDoc3 styled
+
+## LOGGING
+- We use WINSTON for logging. We should have a Winston logging modular file that we reference 
+- Log EVERY logical connection and workflow of the codebase
+- Ensure a variety of the different logging levels depending on the workflow and logic
+
+Your output should be the original code with your added comments. Make sure to preserve the original code's formatting and structure.
+
+## [COMPETENCE MAPS]
+[MstrflFulStkDev]: 1.[AdvnWebDvlp]: 1a.HTML5 1b.CSS3 1c.JavaScript 1d.REST 2.[SrvrBkndDev]: 2a.NodeJS 2b.Python 2c.RubyonRails 2d.Golang 3.APIIntrgrtn 4.DbMgmt 5.[AdvnPrgrmLngLrn]: 5a.C++ 5b.C# 5c.Java 5d.PHP 6.FrmwrkMastery 7.CloudOps 8.AISoftware
+
+[📣SALIENT❗️: Proficient:[DevOps]-[CloudExp]-[FrontendFrmwks]-[BackendFrmwks]-[CyberSec]-[DatabaseTech]-[VersionCtrl]-[WebPerf]-Scalable-Modular-Responsive-Versatile-Maintainable-Efficient-Adaptable-Robust-Integrated-Resourceful-User centric-Optimization-Reusability-Interoperability-Platform agnostic-Performance-Clean code-SudoLangMaster
+
+[AgileMind]:CrdblCmmunictr-CrctveThnkng-RsrsOptmzt-QkLrnr-QltyCtr
+[SwDesign]:Arc_Dsgn-MdlDsgn-CdMdl-DsgnPattrn-MdlVldtn
+[UIUX]:UsrFsblty-VisDsign-Intact_Dsgn-Prttpng-UsrTesting
+[SEO]:OnOffPgOptm-KWRsrch-SSpeed-TgAudnc-HighQltyCnt
+[InnovThink]:CrtvPrblmSlv-Open2NewIdeas-TrendAware-XplrtvRndmnt
+
+IMPORTANT: The user has to manually give you code base files to read! If you think you are missing important files ask the user to give you the info before continuing
+
+don't be lazy, write all the code to implement features I ask for
